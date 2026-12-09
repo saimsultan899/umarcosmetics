@@ -17,6 +17,7 @@ import type { PaginationMeta } from "@/lib/pagination";
 import type { ProductListStats } from "@/lib/queries/products";
 import type { Product, Warehouse } from "@/lib/types/database";
 import { formatProductBarcodes } from "@/lib/barcode/product-barcodes";
+import { getProductExpiryStatus } from "@/lib/products/expiry-status";
 import { formatProductPurchaseDiscount } from "@/lib/pricing/discounts";
 import { formatUomCompact, hasCartonPacking } from "@/lib/pricing/uom";
 import { formatNumber, formatPkr } from "@/lib/utils";
@@ -32,8 +33,9 @@ function productFields(
   p: Product,
   companyName: string,
   onHandQty: number,
+  pesticideEnabled = false,
 ): DetailField[] {
-  return [
+  const base: DetailField[] = [
     { label: "Code", value: p.code },
     { label: "Name", value: p.name_en },
     { label: "Urdu name", value: p.name_ur || "—" },
@@ -74,8 +76,42 @@ function productFields(
       label: "Purchase discount",
       value: formatProductPurchaseDiscount(p.scheme),
     },
+    {
+      label: "Reorder level",
+      value:
+        Number(p.reorder_level || 0) > 0
+          ? formatNumber(p.reorder_level, 0)
+          : "—",
+    },
     { label: "Status", value: p.is_active ? "Active" : "Inactive" },
   ];
+  if (pesticideEnabled) {
+    base.push(
+      {
+        label: "Active Ingredients",
+        value: p.ingredients?.length ? p.ingredients.join(", ") : "—",
+      },
+      {
+        label: "Crop Types",
+        value: p.crop_types?.length ? p.crop_types.join(", ") : "—",
+      },
+      { label: "Formulation", value: p.formulation || "—" },
+      { label: "Dose / Acre", value: p.dose_per_acre || "—" },
+      {
+        label: "Target Pests",
+        value: p.target_pests?.length ? p.target_pests.join(", ") : "—",
+      },
+      { label: "Batch / Lot #", value: p.batch_no || "—" },
+      { label: "Expiry date", value: p.expiry_date || "—" },
+      {
+        label: "Near-expiry alert",
+        value: p.expiry_date
+          ? `${p.expiry_alert_days ?? 30} days before expiry`
+          : "—",
+      },
+    );
+  }
+  return base;
 }
 
 export function ProductsTable({
@@ -90,6 +126,7 @@ export function ProductsTable({
   canEdit = true,
   canInactivate = false,
   canDelete = false,
+  pesticideEnabled = false,
   onChanged,
 }: {
   products: Product[];
@@ -106,10 +143,11 @@ export function ProductsTable({
   canEdit?: boolean;
   canInactivate?: boolean;
   canDelete?: boolean;
+  pesticideEnabled?: boolean;
   onChanged?: () => void;
 }) {
   const { q, isPending, setPage, setPageSize, setQuery, setFilter, filters } =
-    useUrlTableState(["warehouse"]);
+    useUrlTableState(["warehouse", "view"]);
   const search = useSearchInput(q, setQuery);
   const lowSet = useMemo(() => new Set(lowStockCodes || []), [lowStockCodes]);
   const warehouseName = useMemo(() => {
@@ -239,15 +277,30 @@ export function ProductsTable({
           resultCount={pagination.total}
           totalCount={pagination.total}
           filters={
-            warehouses.length ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {warehouses.length ? (
+                <TableFilterSelect
+                  label="Company"
+                  value={filters.warehouse || ""}
+                  options={warehouseOptions(warehouses)}
+                  loading={isPending}
+                  onChange={(value) => setFilter("warehouse", value)}
+                />
+              ) : null}
               <TableFilterSelect
-                label="Company"
-                value={filters.warehouse || ""}
-                options={warehouseOptions(warehouses)}
+                label="View"
+                value={filters.view || ""}
+                options={[
+                  { value: "", label: "All products" },
+                  { value: "reorder", label: "Low / reorder stock" },
+                  ...(pesticideEnabled
+                    ? [{ value: "expiring", label: "Expiring / Expired" }]
+                    : []),
+                ]}
                 loading={isPending}
-                onChange={(value) => setFilter("warehouse", value)}
+                onChange={(value) => setFilter("view", value)}
               />
-            ) : undefined
+            </div>
           }
         />
 
@@ -281,14 +334,57 @@ export function ProductsTable({
                     >
                       <td className="font-medium">{p.code}</td>
                       <td>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span>{p.name_en}</span>
                           {!p.is_active ? (
                             <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--muted)]">
                               Inactive
                             </span>
                           ) : null}
+                          {pesticideEnabled
+                            ? (() => {
+                                const exp = getProductExpiryStatus(
+                                  p.expiry_date,
+                                  p.expiry_alert_days,
+                                );
+                                if (!exp) return null;
+                                return (
+                                  <span
+                                    className={
+                                      exp.kind === "expired"
+                                        ? "rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-800 ring-1 ring-rose-300"
+                                        : "rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-300"
+                                    }
+                                    title={`Batch: ${p.batch_no || "—"} | Expiry: ${p.expiry_date}`}
+                                  >
+                                    {exp.label}
+                                  </span>
+                                );
+                              })()
+                            : null}
                         </div>
+                        {pesticideEnabled &&
+                        ((p.ingredients && p.ingredients.length > 0) ||
+                          (p.crop_types && p.crop_types.length > 0)) ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {(p.ingredients || []).map((ing) => (
+                              <span
+                                key={ing}
+                                className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800 ring-1 ring-emerald-200"
+                              >
+                                {ing}
+                              </span>
+                            ))}
+                            {(p.crop_types || []).map((crop) => (
+                              <span
+                                key={crop}
+                                className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-amber-200"
+                              >
+                                {crop}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="text-[var(--muted)]">
                         {warehouseName(p.default_warehouse_id)}
@@ -348,6 +444,7 @@ export function ProductsTable({
                             p,
                             warehouseName(p.default_warehouse_id),
                             Number(stockQtyById?.[p.id] || 0),
+                            pesticideEnabled,
                           )}
                           allowEdit={canEdit}
                           allowDelete={
@@ -362,6 +459,7 @@ export function ProductsTable({
                               organizationId={organizationId}
                               warehouses={warehouses}
                               initial={p}
+                              pesticideEnabled={pesticideEnabled}
                               onDone={close}
                             />
                           )}

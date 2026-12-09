@@ -309,6 +309,7 @@ export function useVoucherList({
 
         const q = (searchParams.get("q") || "").toLowerCase().trim();
         const sector = (searchParams.get("sector") || "").trim().toLowerCase();
+        const accountId = (searchParams.get("account") || "").trim();
         const salesman = (searchParams.get("salesman") || "").trim();
         let fromDate = (searchParams.get("fromDate") || "").trim().slice(0, 10);
         let toDate = (searchParams.get("toDate") || "").trim().slice(0, 10);
@@ -325,23 +326,55 @@ export function useVoucherList({
           ]),
         );
 
-        type OfflineVoucherRow = VoucherRow & { createdDate?: string };
+        type OfflineVoucherRow = VoucherRow & {
+          createdDate?: string;
+          accountIds?: string[];
+        };
 
         const allVouchers: OfflineVoucherRow[] = filtered.map((r) => {
           const rawLines = Array.isArray(r.voucher_lines)
-            ? (r.voucher_lines as Array<{ party_id?: string }>)
+            ? (r.voucher_lines as Array<{
+                party_id?: string;
+                debit_party_id?: string;
+                credit_party_id?: string;
+              }>)
             : Array.isArray(r.lines)
-              ? (r.lines as Array<{ party_id?: string }>)
+              ? (r.lines as Array<{
+                  party_id?: string;
+                  debit_party_id?: string;
+                  credit_party_id?: string;
+                }>)
               : [];
           const names: string[] = [];
+          const debits: string[] = [];
+          const credits: string[] = [];
+          const accountIds = new Set<string>();
           const sectors = new Set<string>();
           for (const line of rawLines) {
+            if (line.party_id) accountIds.add(String(line.party_id));
+            if (line.debit_party_id) accountIds.add(String(line.debit_party_id));
+            if (line.credit_party_id) accountIds.add(String(line.credit_party_id));
             const party = line.party_id ? partyById.get(String(line.party_id)) : undefined;
-            if (!party) continue;
-            const label = [party.party_code, party.name_en].filter(Boolean).join(" — ");
-            if (label && !names.includes(label)) names.push(label);
-            const route = (party.route || "").trim();
-            if (route) sectors.add(route);
+            if (party) {
+              const label = [party.party_code, party.name_en].filter(Boolean).join(" — ");
+              if (label && !names.includes(label)) names.push(label);
+              const route = (party.route || "").trim();
+              if (route) sectors.add(route);
+            }
+            const dp = line.debit_party_id
+              ? partyById.get(String(line.debit_party_id))
+              : undefined;
+            if (dp) {
+              const label = [dp.party_code, dp.name_en].filter(Boolean).join(" — ");
+              if (label && !debits.includes(label)) debits.push(label);
+            }
+            const cp = line.credit_party_id
+              ? partyById.get(String(line.credit_party_id))
+              : undefined;
+            if (cp) {
+              const label = [cp.party_code, cp.name_en].filter(Boolean).join(" — ");
+              if (label && !credits.includes(label)) credits.push(label);
+            }
           }
           const sectorList = [...sectors];
           const partyDetail = names.join(", ") || undefined;
@@ -359,6 +392,12 @@ export function useVoucherList({
                 ? sectorList[0]
                 : `${sectorList.length} sectors`,
             sectorDetail,
+            debitLabel: debits.length <= 1 ? debits[0] : `${debits.length} accounts`,
+            debitDetail: debits.join(", ") || undefined,
+            creditLabel: credits.length <= 1 ? credits[0] : `${credits.length} accounts`,
+            creditDetail: credits.join(", ") || undefined,
+            lineCount: rawLines.length,
+            accountIds: [...accountIds],
             salesmanId: r.salesman_id ? String(r.salesman_id) : null,
             salesmanName: r.salesman_id
               ? salesmanNameById.get(String(r.salesman_id)) || null
@@ -392,8 +431,11 @@ export function useVoucherList({
               return false;
             }
           }
+          if (accountId && !(v.accountIds || []).includes(accountId)) {
+            return false;
+          }
           if (!q) return true;
-          return `${v.voucher_no} ${v.narration || ""} ${v.partyLabel || ""} ${v.partyDetail || ""} ${v.sectorLabel || ""} ${v.sectorDetail || ""}`
+          return `${v.voucher_no} ${v.narration || ""} ${v.partyLabel || ""} ${v.partyDetail || ""} ${v.debitLabel || ""} ${v.debitDetail || ""} ${v.creditLabel || ""} ${v.creditDetail || ""} ${v.sectorLabel || ""} ${v.sectorDetail || ""}`
             .toLowerCase()
             .includes(q);
         });

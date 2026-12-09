@@ -268,9 +268,22 @@ export function ReturnForm({
   }, [kind, partyOptions, sector]);
 
   const [partyId, setPartyId] = useState(editing?.partyId || "");
-  const [warehouseId, setWarehouseId] = useState(
-    editing?.warehouseId || warehouses[0]?.id || "",
-  );
+  const [warehouseId, setWarehouseId] = useState(() => {
+    if (kind === "sale") {
+      if (editing) {
+        const lineWhs = new Set(
+          editing.lines
+            .map((l) => products.find((p) => p.id === l.product_id)?.default_warehouse_id)
+            .filter((id): id is string => Boolean(id)),
+        );
+        if (lineWhs.size > 1) return "";
+        if (lineWhs.size === 1) return [...lineWhs][0];
+        return editing.warehouseId || "";
+      }
+      return "";
+    }
+    return editing?.warehouseId || warehouses[0]?.id || "";
+  });
   const [buyFrom, setBuyFrom] = useState<BuyFrom>(() => {
     if (kind !== "purchase" || !editing?.partyId) return "vendor";
     const linked = warehouses.find((w) => w.id === editing.warehouseId)
@@ -558,12 +571,35 @@ export function ReturnForm({
             signedNeed(Number(line.qty || 0), Number(line.bonus || 0)),
         );
       }
+      const fallbackWh = warehouseId || warehouses[0]?.id || "";
       const stockIds = new Set<string>([...oldNeed.keys(), ...newNeed.keys()]);
       const stockChanges = [...stockIds].map((productId) => ({
         productId,
-        warehouseId,
+        warehouseId:
+          kind === "sale"
+            ? products.find((p) => p.id === productId)?.default_warehouse_id ||
+              fallbackWh
+            : warehouseId,
         delta: (newNeed.get(productId) || 0) - (oldNeed.get(productId) || 0),
       }));
+
+      let resolvedSaleWh: string | null = warehouseId || null;
+      if (kind === "sale" && !warehouseId) {
+        const lineWhs = new Set(
+          valid
+            .map(
+              (l) =>
+                products.find((p) => p.id === l.product_id)
+                  ?.default_warehouse_id,
+            )
+            .filter((id): id is string => Boolean(id)),
+        );
+        if (lineWhs.size === 1) {
+          resolvedSaleWh = [...lineWhs][0];
+        } else {
+          resolvedSaleWh = null;
+        }
+      }
 
       const party = parties.find((p) => p.id === payablePartyId);
       const res = await offlineAwareSubmit({
@@ -594,7 +630,7 @@ export function ReturnForm({
                 contact_person: party.contact_person,
               }
             : null,
-          warehouse_id: warehouseId,
+          warehouse_id: kind === "sale" ? resolvedSaleWh : warehouseId,
           sale_invoice_id: kind === "sale" && invoiceId ? invoiceId : null,
           subtotal,
           discount_total,
@@ -757,8 +793,11 @@ export function ReturnForm({
               <Select
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
-                required
+                required={kind === "purchase"}
               >
+                {kind === "sale" ? (
+                  <option value="">All companies</option>
+                ) : null}
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -857,7 +896,11 @@ export function ReturnForm({
               warehouses,
               filterByWarehouse: true as const,
             }
-          : {})}
+          : {
+              warehouseId: warehouseId || undefined,
+              warehouses,
+              filterByWarehouse: Boolean(warehouseId),
+            })}
         extraDiscount={extraDiscount}
         onExtraDiscountChange={(value) => {
           extraEdited.current = true;

@@ -1,6 +1,7 @@
 "use client";
 
 import { ProductForm } from "@/components/forms/product-form";
+import { ShareProductListButton } from "@/components/products/share-product-list-dialog";
 import { ProductsTable } from "@/components/tables/products-table";
 import {
   CreateDialogButton,
@@ -10,6 +11,7 @@ import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { useProductsList } from "@/hooks/use-products-list";
 import type { ProductListResult } from "@/lib/queries/products";
 import type { Company, Warehouse } from "@/lib/types/database";
+import { FlaskConical } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -21,6 +23,7 @@ export function ProductsView({
   canEdit = false,
   canInactivate = false,
   canDelete = false,
+  pesticideEnabled = false,
 }: {
   company: Company;
   initialData?: ProductListResult | null;
@@ -29,6 +32,7 @@ export function ProductsView({
   canEdit?: boolean;
   canInactivate?: boolean;
   canDelete?: boolean;
+  pesticideEnabled?: boolean;
 }) {
   const searchParams = useSearchParams();
   const view = searchParams.get("view") || undefined;
@@ -69,6 +73,20 @@ export function ProductsView({
         description="Inventory masters with rates, packing, and reorder levels. Expired customer returns are held in Expiry Warehouse, not saleable stock."
         actions={
           <>
+            <ShareProductListButton
+              company={company}
+              warehouses={warehouses}
+              offline={initialOffline}
+            />
+            {pesticideEnabled ? (
+              <Link
+                href="/products/ingredients"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--ink)] hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
+                Ingredients
+              </Link>
+            ) : null}
             <Link
               href="/inventory/expiry"
               className="inline-flex h-8 items-center rounded-md border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--brand)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand-strong)]"
@@ -86,6 +104,7 @@ export function ProductsView({
                   companyId={company.id}
                   organizationId={company.organization_id}
                   warehouses={warehouses}
+                  pesticideEnabled={pesticideEnabled}
                   onDone={refetch}
                 />
               </CreateDialogButton>
@@ -107,6 +126,7 @@ export function ProductsView({
         initialView={view}
         canEdit={canEdit}
         canInactivate={canInactivate}
+        pesticideEnabled={pesticideEnabled}
         canDelete={canDelete}
         onChanged={refetch}
       />

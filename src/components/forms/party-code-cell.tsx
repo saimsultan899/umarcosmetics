@@ -1,10 +1,11 @@
 "use client";
 
-import { Select } from "@/components/ui/select";
+import { Select, type SelectHandle } from "@/components/ui/select";
+import { focusNextField } from "@/lib/keyboard/enter-nav";
 import { createClient } from "@/lib/supabase/client";
 import { cn, fieldControlClass } from "@/lib/utils";
 import type { Party } from "@/lib/types/database";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Compact code + select for voucher/journal table rows */
 export function PartyCodeCell({
@@ -20,6 +21,8 @@ export function PartyCodeCell({
 }) {
   const selected = parties.find((p) => p.id === value) || null;
   const [code, setCode] = useState(selected?.party_code || "");
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const selectRef = useRef<SelectHandle>(null);
 
   const options = useMemo(
     () => [
@@ -36,11 +39,11 @@ export function PartyCodeCell({
     setCode(selected?.party_code || "");
   }, [selected?.id, selected?.party_code]);
 
-  async function resolve(raw: string) {
+  async function resolve(raw: string): Promise<boolean> {
     const trimmed = raw.trim();
     if (!trimmed) {
       onChange("");
-      return;
+      return false;
     }
     const local = parties.find(
       (p) => p.party_code.toLowerCase() === trimmed.toLowerCase(),
@@ -48,7 +51,7 @@ export function PartyCodeCell({
     if (local) {
       onChange(local.id);
       setCode(local.party_code);
-      return;
+      return true;
     }
     try {
       const supabase = createClient();
@@ -60,28 +63,44 @@ export function PartyCodeCell({
       if (party) {
         onChange(party.id);
         setCode(party.party_code);
+        return true;
       }
     } catch {
       // offline fallback
     }
+    return false;
   }
 
   return (
-    <div className="flex gap-1.5">
+    <div ref={wrapperRef} className="flex gap-1.5">
       <input
         className={cn(fieldControlClass, "h-9 w-20 shrink-0 px-2")}
         value={code}
         placeholder="Code"
         onChange={(e) => setCode(e.target.value)}
         onBlur={() => void resolve(code)}
-        onKeyDown={(e) => {
+        onKeyDown={async (e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            void resolve(code);
+            e.stopPropagation();
+            const inputEl = e.currentTarget;
+            if (!code.trim()) {
+              selectRef.current?.open();
+              return;
+            }
+            const ok = await resolve(code);
+            if (ok) {
+              const selectBtn =
+                wrapperRef.current?.querySelector<HTMLElement>("button");
+              focusNextField(selectBtn || inputEl);
+            } else {
+              selectRef.current?.open(code);
+            }
           }
         }}
       />
       <Select
+        ref={selectRef}
         size="sm"
         className="min-w-0 flex-1"
         value={value}

@@ -1,7 +1,7 @@
 import { ProductsView } from "@/components/products/products-view";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { effectivePermissions } from "@/lib/access/permissions";
-import { requireCompanyContext } from "@/lib/auth";
+import { hasPesticideAccess, requireCompanyContext } from "@/lib/auth";
 import { LIST_STATS_COOKIE } from "@/lib/list-stats-revision";
 import { fetchProductList, type ProductListResult } from "@/lib/queries/products";
 import type { Warehouse } from "@/lib/types/database";
@@ -15,8 +15,9 @@ export default async function ProductsPage({
 }) {
   const sp = await searchParams;
   const statsRevision = (await cookies()).get(LIST_STATS_COOKIE)?.value || "";
-  const { supabase, company, offline, membership, profile } =
+  const { supabase, user, company, offline, membership, profile } =
     await requireCompanyContext();
+  const pesticideEnabled = hasPesticideAccess(profile, user);
   const permissions = effectivePermissions(
     membership,
     Boolean(profile?.is_super_admin),
@@ -56,6 +57,7 @@ export default async function ProductsPage({
           membership?.role === "org_admin" ||
           Boolean(profile?.is_super_admin)
         }
+        pesticideEnabled={pesticideEnabled}
       />
     </Suspense>
   );

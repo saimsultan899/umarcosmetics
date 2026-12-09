@@ -47,8 +47,21 @@ export type Profile = {
   phone: string | null;
   is_super_admin: boolean;
   pos_enabled?: boolean;
+  pesticide_enabled?: boolean;
   organization_id: string | null;
   active_company_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProductIngredient = {
+  id: string;
+  organization_id: string;
+  company_id: string;
+  name: string;
+  concentration: string | null;
+  notes: string | null;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -127,6 +140,15 @@ export type Product = {
   extra_barcodes?: { barcode: string; label?: string | null }[] | null;
   /** Linked product on the organization main company, when hub sync is on. */
   hub_product_id?: string | null;
+  /** Pesticide / agro-chemical fields (shown when pesticide_enabled is on). */
+  ingredients?: string[] | null;
+  crop_types?: string[] | null;
+  target_pests?: string[] | null;
+  formulation?: string | null;
+  dose_per_acre?: string | null;
+  batch_no?: string | null;
+  expiry_date?: string | null;
+  expiry_alert_days?: number | null;
   default_warehouse_id: string | null;
   retail_rate: number;
   purchase_rate: number;

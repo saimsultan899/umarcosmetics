@@ -33,6 +33,7 @@ export function ClientForm({
       .map((c) => c.id);
   });
   const [posEnabled, setPosEnabled] = useState(false);
+  const [pesticideEnabled, setPesticideEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdCreds, setCreatedCreds] = useState<{
@@ -73,6 +74,7 @@ export function ClientForm({
           companyIds,
           role: "org_admin",
           posEnabled,
+          pesticideEnabled,
         }),
       });
       const data = await res.json();
@@ -226,6 +228,24 @@ export function ClientForm({
           <p className="text-xs text-[var(--muted)]">
             Gives this user access to the fast Retail POS counter screen for
             direct paid / walk-in billing and thermal slips.
+          </p>
+        </div>
+      </label>
+
+      <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+          checked={pesticideEnabled}
+          onChange={(e) => setPesticideEnabled(e.target.checked)}
+        />
+        <div>
+          <p className="font-medium text-[var(--ink)]">
+            Enable Pesticide / Agro module
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            Enables Ingredients master, multi-ingredient &amp; crop type fields
+            on products, and ingredient search in sales.
           </p>
         </div>
       </label>

@@ -24,6 +24,7 @@ export function AppShell({
   userName,
   isSuperAdmin,
   posEnabled = false,
+  pesticideEnabled = false,
   permissions = [],
   role = null,
   profileData,
@@ -34,6 +35,7 @@ export function AppShell({
   userName?: string | null;
   isSuperAdmin?: boolean;
   posEnabled?: boolean;
+  pesticideEnabled?: boolean;
   permissions?: string[];
   role?: string | null;
   profileData?: Record<string, unknown> | null;
@@ -161,6 +163,7 @@ export function AppShell({
             companyName={company?.name}
             isSuperAdmin={false}
             posEnabled={posEnabled}
+            pesticideEnabled={pesticideEnabled}
             permissions={permissions}
             nav={salesmanNav}
             mobileOpen={mobileNavOpen}

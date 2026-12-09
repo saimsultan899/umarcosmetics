@@ -17,6 +17,7 @@ import {
   type RateField,
 } from "@/lib/product-rate";
 import { saleQtyIsMistake } from "@/lib/trading/sale-stock-policy";
+import { getProductExpiryStatus } from "@/lib/products/expiry-status";
 import { createClient } from "@/lib/supabase/client";
 import type { Product, Warehouse } from "@/lib/types/database";
 import {
@@ -971,7 +972,13 @@ export const LineItemsEditor = forwardRef<
         const barcodeHit = productBarcodeValues(product).some((barcode) =>
           barcode.toLowerCase().includes(term),
         );
-        if (!code.includes(term) && !name.includes(term) && !barcodeHit) continue;
+        const agroHit = [
+          ...(product.ingredients || []),
+          ...(product.crop_types || []),
+          ...(product.target_pests || []),
+          product.formulation || "",
+        ].some((v) => v.toLowerCase().includes(term));
+        if (!code.includes(term) && !name.includes(term) && !barcodeHit && !agroHit) continue;
         known.push(product);
         if (known.length >= 40) break;
       }
@@ -992,7 +999,7 @@ export const LineItemsEditor = forwardRef<
           .eq("company_id", companyId)
           .eq("is_active", true)
           .or(
-            `code.ilike."${pattern}",name_en.ilike."${pattern}",barcode.ilike."${pattern}"`,
+            `code.ilike."${pattern}",name_en.ilike."${pattern}",barcode.ilike."${pattern}",pesticide_search_text.ilike."${pattern}"`,
           )
           .order("code")
           .limit(40);
@@ -1024,7 +1031,13 @@ export const LineItemsEditor = forwardRef<
       const code = String(product.code || "").toLowerCase();
       const name = String(product.name_en || "").toLowerCase();
       const barcode = String(product.barcode || "").toLowerCase();
-      if (!code.includes(term) && !name.includes(term) && !barcode.includes(term)) {
+      const agroHit = [
+        ...(product.ingredients || []),
+        ...(product.crop_types || []),
+        ...(product.target_pests || []),
+        product.formulation || "",
+      ].some((v) => v.toLowerCase().includes(term));
+      if (!code.includes(term) && !name.includes(term) && !barcode.includes(term) && !agroHit) {
         continue;
       }
       rows.push(product);
@@ -1045,11 +1058,26 @@ export const LineItemsEditor = forwardRef<
               ? "No products for this company"
               : "Select product",
       },
-      ...selectableProducts.map((p) => ({
-        value: p.id,
-        label: `${p.code} — ${p.name_en}`,
-        meta: productPieceRateMeta(p, rateField),
-      })),
+      ...selectableProducts.map((p) => {
+        const rateMeta = productPieceRateMeta(p, rateField);
+        const ingMeta = p.ingredients?.length ? p.ingredients.join(", ") : "";
+        const exp = getProductExpiryStatus(p.expiry_date, p.expiry_alert_days);
+        const metaParts = [ingMeta, exp?.label || "", rateMeta].filter(Boolean);
+        return {
+          value: p.id,
+          label: `${p.code} — ${p.name_en}`,
+          meta: metaParts.join(" · ") || undefined,
+          keywords: [
+            ...(p.ingredients || []),
+            ...(p.crop_types || []),
+            ...(p.target_pests || []),
+            p.formulation || "",
+            p.batch_no || "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        };
+      }),
     ],
     [
       selectableProducts,

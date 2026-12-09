@@ -27,6 +27,8 @@ export type SelectOption = {
   disabled?: boolean;
   /** Optional right-side hint (e.g. piece rate on product pickers). */
   meta?: string;
+  /** Optional hidden search keywords (e.g. active ingredients, crop types). */
+  keywords?: string;
 };
 
 type SelectChangeEvent = {
@@ -75,7 +77,8 @@ function matches(option: SelectOption, query: string) {
   return (
     option.label.toLowerCase().includes(q) ||
     option.value.toLowerCase().includes(q) ||
-    (option.meta || "").toLowerCase().includes(q)
+    (option.meta || "").toLowerCase().includes(q) ||
+    (option.keywords || "").toLowerCase().includes(q)
   );
 }
 

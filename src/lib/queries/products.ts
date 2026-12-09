@@ -10,7 +10,7 @@ import {
 import type { Product, Warehouse } from "@/lib/types/database";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type ProductViewFilter = "all" | "reorder";
+export type ProductViewFilter = "all" | "reorder" | "expiring";
 
 export type ProductListStats = {
   total: number;
@@ -42,6 +42,7 @@ function applyProductWarehouse(query: any, warehouseId: string) {
 
 function applyProductView(query: any, view: ProductViewFilter) {
   if (view === "reorder") return query.gt("reorder_level", 0);
+  if (view === "expiring") return query.not("expiry_date", "is", null);
   return query;
 }
 
@@ -56,6 +57,7 @@ function applyProductSearch(query: any, q: string) {
       `manufacturer.ilike.${pattern}`,
       `category_group.ilike.${pattern}`,
       `product_type.ilike.${pattern}`,
+      `pesticide_search_text.ilike.${pattern}`,
     ].join(","),
   );
 }
@@ -256,7 +258,10 @@ export async function fetchProductList(
   });
 
   const [{ data, count, error }, summary] = await Promise.all([
-    listQuery.order("code", { ascending: true }).range(from, to),
+    (view === "expiring"
+      ? listQuery.order("expiry_date", { ascending: true })
+      : listQuery.order("code", { ascending: true })
+    ).range(from, to),
     rememberStats(summaryKey, () =>
       loadProductSummary(supabase, companyId, view, warehouseId, q),
     ),

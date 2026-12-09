@@ -28,6 +28,7 @@ export async function POST(request: Request) {
         fullName: string;
         phone?: string;
         posEnabled?: boolean;
+        pesticideEnabled?: boolean;
       };
     };
 

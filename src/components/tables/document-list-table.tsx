@@ -619,7 +619,9 @@ export function DocumentListTable({
                                 ? [
                                     {
                                       label: "Company",
-                                      value: inv.warehouseLabel || "—",
+                                      value: inv.warehouseDetails
+                                        ? `${inv.warehouseLabel || "All companies"} (${inv.warehouseDetails})`
+                                        : inv.warehouseLabel || "—",
                                     },
                                   ]
                                 : []),

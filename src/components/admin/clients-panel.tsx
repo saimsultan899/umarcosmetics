@@ -93,6 +93,11 @@ export function ClientsPanel({
                             POS
                           </span>
                         ) : null}
+                        {c.pesticide_enabled ? (
+                          <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold uppercase text-emerald-700">
+                            Agro
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     <td className="text-right">

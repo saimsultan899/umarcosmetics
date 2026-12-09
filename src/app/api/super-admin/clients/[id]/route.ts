@@ -23,6 +23,7 @@ export async function PATCH(request: Request, { params }: Params) {
       organizationId?: string | null;
       banned?: boolean;
       posEnabled?: boolean;
+      pesticideEnabled?: boolean;
     };
 
     const admin = createAdminClient();
@@ -36,6 +37,9 @@ export async function PATCH(request: Request, { params }: Params) {
     if (typeof body.posEnabled === "boolean") {
       profilePatch.pos_enabled = body.posEnabled;
     }
+    if (typeof body.pesticideEnabled === "boolean") {
+      profilePatch.pesticide_enabled = body.pesticideEnabled;
+    }
 
     if (Object.keys(profilePatch).length) {
       let { error } = await admin
@@ -46,10 +50,15 @@ export async function PATCH(request: Request, { params }: Params) {
 
       if (
         error &&
-        "pos_enabled" in profilePatch &&
-        error.message.toLowerCase().includes("pos_enabled")
+        ("pos_enabled" in profilePatch || "pesticide_enabled" in profilePatch) &&
+        (error.message.toLowerCase().includes("pos_enabled") ||
+          error.message.toLowerCase().includes("pesticide_enabled"))
       ) {
-        const { pos_enabled: _ignored, ...restPatch } = profilePatch;
+        const {
+          pos_enabled: _ignoredPos,
+          pesticide_enabled: _ignoredPest,
+          ...restPatch
+        } = profilePatch;
         if (Object.keys(restPatch).length) {
           const retry = await admin
             .from("profiles")
@@ -65,7 +74,11 @@ export async function PATCH(request: Request, { params }: Params) {
       if (error) throw new Error(error.message);
     }
 
-    if (typeof body.banned === "boolean" || typeof body.posEnabled === "boolean") {
+    if (
+      typeof body.banned === "boolean" ||
+      typeof body.posEnabled === "boolean" ||
+      typeof body.pesticideEnabled === "boolean"
+    ) {
       const authUpdate: {
         ban_duration?: string;
         app_metadata?: Record<string, unknown>;
@@ -75,7 +88,10 @@ export async function PATCH(request: Request, { params }: Params) {
         authUpdate.ban_duration = body.banned ? "876000h" : "none";
       }
 
-      if (typeof body.posEnabled === "boolean") {
+      if (
+        typeof body.posEnabled === "boolean" ||
+        typeof body.pesticideEnabled === "boolean"
+      ) {
         const existing = await admin.auth.admin.getUserById(id);
         const prevMeta = (existing.data?.user?.app_metadata || {}) as Record<
           string,
@@ -83,7 +99,12 @@ export async function PATCH(request: Request, { params }: Params) {
         >;
         authUpdate.app_metadata = {
           ...prevMeta,
-          pos_enabled: body.posEnabled,
+          ...(typeof body.posEnabled === "boolean"
+            ? { pos_enabled: body.posEnabled }
+            : {}),
+          ...(typeof body.pesticideEnabled === "boolean"
+            ? { pesticide_enabled: body.pesticideEnabled }
+            : {}),
         };
       }
 

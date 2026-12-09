@@ -111,9 +111,10 @@ export function useProductsList({
         // Filter
         const filtered = allProducts.filter((p) => {
           if (view === "reorder" && Number(p.reorder_level || 0) <= 0) return false;
+          if (view === "expiring" && !p.expiry_date) return false;
           if (warehouseId && p.default_warehouse_id !== warehouseId) return false;
           if (q) {
-            const text = `${p.code || ""} ${p.name_en || ""} ${p.name_ur || ""} ${formatProductBarcodes(p)} ${p.product_type || ""} ${p.manufacturer || ""} ${p.category_group || ""}`.toLowerCase();
+            const text = `${p.code || ""} ${p.name_en || ""} ${p.name_ur || ""} ${formatProductBarcodes(p)} ${p.product_type || ""} ${p.manufacturer || ""} ${p.category_group || ""} ${(p.ingredients || []).join(" ")} ${(p.crop_types || []).join(" ")} ${(p.target_pests || []).join(" ")} ${p.formulation || ""}`.toLowerCase();
             if (!text.includes(q)) return false;
           }
           return true;

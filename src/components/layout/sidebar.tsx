@@ -283,6 +283,7 @@ function navForPermissions(
   items: NavItem[],
   permissions: string[],
   posEnabled: boolean,
+  pesticideEnabled: boolean,
 ): NavItem[] {
   const canReports = permissions.includes("view_reports");
   const canUsers = permissions.includes("manage_users");
@@ -294,10 +295,17 @@ function navForPermissions(
       if (child.href.startsWith("/settings/users") && !canUsers) return false;
       return true;
     });
-    const children =
+    let children =
       item.label === "Sales" && canPos
         ? [{ label: "Retail POS", href: "/sales/pos" }, ...baseChildren]
         : baseChildren;
+    if (item.label === "Products & Stock" && pesticideEnabled) {
+      children = [
+        children[0],
+        { label: "Ingredients", href: "/products/ingredients" },
+        ...children.slice(1),
+      ];
+    }
     if (!children.length) return [];
     return [{ ...item, children }];
   });
@@ -307,6 +315,7 @@ export function Sidebar({
   companyName,
   isSuperAdmin,
   posEnabled = false,
+  pesticideEnabled = false,
   permissions = [],
   nav,
   mobileOpen = false,
@@ -317,6 +326,7 @@ export function Sidebar({
   companyName?: string | null;
   isSuperAdmin?: boolean;
   posEnabled?: boolean;
+  pesticideEnabled?: boolean;
   permissions?: string[];
   /** When set, this menu replaces the office navigation. */
   nav?: NavItem[];
@@ -348,8 +358,8 @@ export function Sidebar({
   }, [pathname, searchParams]);
 
   const tenantNav = useMemo(
-    () => nav ?? navForPermissions(mainNav, permissions, posEnabled),
-    [nav, permissions, posEnabled],
+    () => nav ?? navForPermissions(mainNav, permissions, posEnabled, pesticideEnabled),
+    [nav, permissions, posEnabled, pesticideEnabled],
   );
 
   const allGroups = useMemo(

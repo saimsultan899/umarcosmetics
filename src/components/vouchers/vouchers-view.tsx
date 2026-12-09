@@ -171,9 +171,11 @@ export function VouchersView({
         pagination={pagination}
         emptyLabel={meta.emptyLabel}
         detailBasePath={meta.detailBasePath}
+        kind={kind}
         showParty={kind === "CR"}
         sectors={sectors}
         salesmen={kind === "CR" ? catalog.salesmen : []}
+        parties={kind === "JV" ? formParties : []}
         companyId={company.id}
       />
     </div>

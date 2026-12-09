@@ -14,6 +14,7 @@ export type VerifiedAuthUser = {
   aal: string | null;
   sessionId: string | null;
   posEnabled?: boolean;
+  pesticideEnabled?: boolean;
 };
 
 function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
@@ -31,6 +32,10 @@ function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
     posEnabled:
       typeof appMeta?.pos_enabled === "boolean"
         ? appMeta.pos_enabled
+        : undefined,
+    pesticideEnabled:
+      typeof appMeta?.pesticide_enabled === "boolean"
+        ? appMeta.pesticide_enabled
         : undefined,
   };
 }

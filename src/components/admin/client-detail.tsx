@@ -32,6 +32,9 @@ export function ClientDetailPanel({
   const [fullName, setFullName] = useState(client.full_name || "");
   const [phone, setPhone] = useState(client.phone || "");
   const [posEnabled, setPosEnabled] = useState(Boolean(client.pos_enabled));
+  const [pesticideEnabled, setPesticideEnabled] = useState(
+    Boolean(client.pesticide_enabled),
+  );
   const [companyId, setCompanyId] = useState("");
   const [role, setRole] = useState<AppRole>("org_admin");
   const [newPassword, setNewPassword] = useState("");
@@ -49,7 +52,7 @@ export function ClientDetailPanel({
       const res = await fetch(`/api/super-admin/clients/${client.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, phone, posEnabled }),
+        body: JSON.stringify({ fullName, phone, posEnabled, pesticideEnabled }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
@@ -103,6 +106,33 @@ export function ClientDetailPanel({
       router.refresh();
     } catch (err) {
       setPosEnabled(!next);
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function togglePesticideAccess(next: boolean) {
+    setPesticideEnabled(next);
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/clients/${client.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pesticideEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Pesticide / Agro module enabled for this user"
+          : "Pesticide / Agro module disabled for this user",
+      );
+      router.refresh();
+    } catch (err) {
+      setPesticideEnabled(!next);
       setError(err instanceof Error ? err.message : "Failed");
     } finally {
       setLoading(false);
@@ -361,6 +391,26 @@ export function ClientDetailPanel({
             checked={posEnabled}
             disabled={loading}
             onChange={(e) => void togglePosAccess(e.target.checked)}
+          />
+        </label>
+
+        <label className="flex items-start justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-sm cursor-pointer">
+          <div>
+            <p className="font-medium text-[var(--ink)]">
+              Pesticide / Agro module (Ingredients &amp; Crop Types)
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Enables the Ingredients master page, multi-ingredient &amp; crop
+              type selection on products, formulation/dose per acre, and
+              searching products by active ingredient in sales.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]"
+            checked={pesticideEnabled}
+            disabled={loading}
+            onChange={(e) => void togglePesticideAccess(e.target.checked)}
           />
         </label>
       </div>

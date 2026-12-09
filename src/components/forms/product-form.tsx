@@ -24,25 +24,50 @@ import {
   type ProductIdentityRow,
 } from "@/lib/products/validate-identity";
 import { createClient } from "@/lib/supabase/client";
-import type { Product, Warehouse } from "@/lib/types/database";
+import type { Product, ProductIngredient, Warehouse } from "@/lib/types/database";
 import { AMOUNT_PLACEHOLDER, AMOUNT_STEP } from "@/lib/utils";
+import { FlaskConical, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 const OUTER_UNIT = "Carton";
 const BASE_UNIT = "Unit";
+const COMMON_CROPS = [
+  "Wheat",
+  "Rice",
+  "Cotton",
+  "Maize",
+  "Sugarcane",
+  "Potato",
+  "Vegetables",
+  "Fruits",
+  "Soybean",
+  "Oilseeds",
+];
+const FORMULATIONS = [
+  "EC (Emulsifiable Concentrate)",
+  "WP (Wettable Powder)",
+  "SC (Suspension Concentrate)",
+  "SL (Soluble Liquid)",
+  "WG / WDG (Water Dispersible Granule)",
+  "SP (Soluble Powder)",
+  "GR (Granules)",
+  "FS (Flowable Concentrate)",
+];
 
 export function ProductForm({
   companyId,
   organizationId,
   warehouses,
   initial,
+  pesticideEnabled = false,
   onDone,
 }: {
   companyId: string;
   organizationId: string;
   warehouses: Warehouse[];
   initial?: Product | null;
+  pesticideEnabled?: boolean;
   onDone?: () => void;
 }) {
   const router = useRouter();
@@ -53,6 +78,119 @@ export function ProductForm({
   const [autoCode, setAutoCode] = useState(!initial);
   /** Live warehouse stock (purchases/sales). Not the same as opening_qty. */
   const [onHandQty, setOnHandQty] = useState<number | null>(null);
+  const [ingredientsList, setIngredientsList] = useState<string[]>(
+    () => initial?.ingredients ?? [],
+  );
+  const [availableIngredients, setAvailableIngredients] = useState<
+    ProductIngredient[]
+  >([]);
+  const [ingSearch, setIngSearch] = useState("");
+  const [newIngAdding, setNewIngAdding] = useState(false);
+  const [cropTypesList, setCropTypesList] = useState<string[]>(
+    () => initial?.crop_types ?? [],
+  );
+  const [customCrop, setCustomCrop] = useState("");
+  const [targetPestsText, setTargetPestsText] = useState(() =>
+    (initial?.target_pests ?? []).join(", "),
+  );
+  const [formulation, setFormulation] = useState(
+    () => initial?.formulation ?? "",
+  );
+  const [dosePerAcre, setDosePerAcre] = useState(
+    () => initial?.dose_per_acre ?? "",
+  );
+  const [batchNo, setBatchNo] = useState(() => initial?.batch_no ?? "");
+  const [expiryDate, setExpiryDate] = useState(
+    () => initial?.expiry_date ?? "",
+  );
+  const [expiryAlertDays, setExpiryAlertDays] = useState(() =>
+    String(initial?.expiry_alert_days ?? 30),
+  );
+
+  useEffect(() => {
+    if (!pesticideEnabled || !companyId) return;
+    let active = true;
+    const supabase = createClient();
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from("product_ingredients")
+          .select("*")
+          .eq("company_id", companyId)
+          .eq("is_active", true)
+          .order("name");
+        if (active && data) {
+          setAvailableIngredients(data as ProductIngredient[]);
+        }
+      } catch {
+        // Offline or table not ready
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [pesticideEnabled, companyId]);
+
+  function toggleIngredient(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setIngredientsList((prev) =>
+      prev.some((x) => x.toLowerCase() === trimmed.toLowerCase())
+        ? prev.filter((x) => x.toLowerCase() !== trimmed.toLowerCase())
+        : [...prev, trimmed],
+    );
+  }
+
+  async function handleQuickAddIngredient() {
+    const trimmed = ingSearch.trim();
+    if (!trimmed || newIngAdding) return;
+    setNewIngAdding(true);
+    try {
+      const supabase = createClient();
+      const { data, error: insErr } = await supabase
+        .from("product_ingredients")
+        .insert({
+          organization_id: organizationId,
+          company_id: companyId,
+          name: trimmed,
+          is_active: true,
+        })
+        .select("*")
+        .single();
+      if (!insErr && data) {
+        setAvailableIngredients((prev) =>
+          [...prev, data as ProductIngredient].sort((a, b) =>
+            a.name.localeCompare(b.name),
+          ),
+        );
+      }
+      if (
+        !ingredientsList.some((x) => x.toLowerCase() === trimmed.toLowerCase())
+      ) {
+        setIngredientsList((prev) => [...prev, trimmed]);
+      }
+      setIngSearch("");
+    } catch {
+      if (
+        !ingredientsList.some((x) => x.toLowerCase() === trimmed.toLowerCase())
+      ) {
+        setIngredientsList((prev) => [...prev, trimmed]);
+      }
+      setIngSearch("");
+    } finally {
+      setNewIngAdding(false);
+    }
+  }
+
+  function toggleCrop(crop: string) {
+    const trimmed = crop.trim();
+    if (!trimmed) return;
+    setCropTypesList((prev) =>
+      prev.some((x) => x.toLowerCase() === trimmed.toLowerCase())
+        ? prev.filter((x) => x.toLowerCase() !== trimmed.toLowerCase())
+        : [...prev, trimmed],
+    );
+  }
   const [form, setForm] = useState({
     code: initial?.code || "",
     name_en: initial?.name_en || "",
@@ -64,6 +202,7 @@ export function ProductForm({
     retail_rate: String(initial?.retail_rate ?? 0),
     purchase_rate: String(initial?.purchase_rate ?? 0),
     opening_qty: String(initial?.opening_qty ?? 0),
+    reorder_level: String(initial?.reorder_level ?? 0),
     // Only show a value when a real carton pack is set (>1). 1 means unset.
     packing:
       initial?.packing != null && Number(initial.packing) > 1
@@ -364,7 +503,7 @@ export function ProductForm({
       sale_rate: tradePrice,
       opening_qty: openingQty,
       opening_rate: Number(initial?.opening_rate ?? 0),
-      reorder_level: Number(initial?.reorder_level ?? 0),
+      reorder_level: Math.max(0, Number(form.reorder_level || 0)),
       packing,
       unit_type: packing > 1 ? OUTER_UNIT : BASE_UNIT,
       base_unit: BASE_UNIT,
@@ -375,15 +514,41 @@ export function ProductForm({
       payload.id = initial.id;
     }
 
+    const parsedPests = targetPestsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const pesticidePayload = pesticideEnabled
+      ? {
+          ingredients: ingredientsList,
+          crop_types: cropTypesList,
+          target_pests: parsedPests,
+          formulation: formulation.trim() || null,
+          dose_per_acre: dosePerAcre.trim() || null,
+          batch_no: batchNo.trim() || null,
+          expiry_date: expiryDate || null,
+          expiry_alert_days: Math.max(1, Number(expiryAlertDays || 30)),
+        }
+      : {};
+
     try {
-      await offlineAwareSubmit({
+      const res = await offlineAwareSubmit({
         mutationType: initial ? "product_update" : "product_create",
         companyId,
         organizationId,
         cacheStore: "products",
-        cacheRecord: payload,
+        cacheRecord: { ...payload, ...pesticidePayload },
         payload,
       });
+
+      if (pesticideEnabled && res.source === "server" && res.id) {
+        const supabase = createClient();
+        const { error: pestErr } = await supabase
+          .from("products")
+          .update(pesticidePayload)
+          .eq("id", res.id);
+        if (pestErr) throw pestErr;
+      }
 
       setLoading(false);
       onDone?.();
@@ -597,6 +762,235 @@ export function ProductForm({
           placeholder={AMOUNT_PLACEHOLDER}
         />
       </div>
+      <div>
+        <Label>Reorder level (min stock)</Label>
+        <Input
+          type="number"
+          min="0"
+          step="1"
+          value={form.reorder_level}
+          onChange={(e) => set("reorder_level", e.target.value)}
+          placeholder="0"
+        />
+      </div>
+
+      {pesticideEnabled ? (
+        <div className="sm:col-span-2 lg:col-span-3 space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+          <div className="flex items-center gap-2 border-b border-emerald-200/80 pb-2">
+            <FlaskConical className="h-4 w-4 text-emerald-700" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-900">
+              Pesticide / Agro Details
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Active Ingredients (Multi-select)</Label>
+            {ingredientsList.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {ingredientsList.map((ing) => (
+                  <span
+                    key={ing}
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-xs font-medium text-white"
+                  >
+                    {ing}
+                    <button
+                      type="button"
+                      onClick={() => toggleIngredient(ing)}
+                      className="rounded-full p-0.5 hover:bg-emerald-800"
+                      aria-label={`Remove ${ing}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="flex gap-2">
+              <Input
+                value={ingSearch}
+                onChange={(e) => setIngSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleQuickAddIngredient();
+                  }
+                }}
+                placeholder="Search or type new active ingredient (e.g. Imidacloprid)..."
+              />
+              {ingSearch.trim() &&
+              !availableIngredients.some(
+                (i) => i.name.toLowerCase() === ingSearch.trim().toLowerCase(),
+              ) ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={newIngAdding}
+                  onClick={() => void handleQuickAddIngredient()}
+                >
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Add
+                </Button>
+              ) : null}
+            </div>
+
+            {availableIngredients.length > 0 ? (
+              <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-emerald-200/80 bg-white p-2">
+                {availableIngredients
+                  .filter((i) => {
+                    const q = ingSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      i.name.toLowerCase().includes(q) ||
+                      (i.concentration || "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((i) => {
+                    const selected = ingredientsList.some(
+                      (x) => x.toLowerCase() === i.name.toLowerCase(),
+                    );
+                    return (
+                      <button
+                        key={i.id}
+                        type="button"
+                        onClick={() => toggleIngredient(i.name)}
+                        className={
+                          selected
+                            ? "rounded-full border border-emerald-700 bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900"
+                            : "rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700 hover:border-emerald-400 hover:bg-emerald-50"
+                        }
+                      >
+                        {selected ? "✓ " : "+ "}
+                        {i.name}
+                      </button>
+                    );
+                  })}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--muted)]">
+                No saved ingredients yet. Type an ingredient name and click Add.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label>Crop Types</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(new Set([...COMMON_CROPS, ...cropTypesList])).map(
+                (crop) => {
+                  const selected = cropTypesList.some(
+                    (c) => c.toLowerCase() === crop.toLowerCase(),
+                  );
+                  return (
+                    <button
+                      key={crop}
+                      type="button"
+                      onClick={() => toggleCrop(crop)}
+                      className={
+                        selected
+                          ? "rounded-full border border-amber-700 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900"
+                          : "rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700 hover:border-amber-400"
+                      }
+                    >
+                      {selected ? "✓ " : ""}
+                      {crop}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={customCrop}
+                onChange={(e) => setCustomCrop(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && customCrop.trim()) {
+                    e.preventDefault();
+                    toggleCrop(customCrop);
+                    setCustomCrop("");
+                  }
+                }}
+                placeholder="Add custom crop (e.g. Mango, Citrus)..."
+              />
+              {customCrop.trim() ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    toggleCrop(customCrop);
+                    setCustomCrop("");
+                  }}
+                >
+                  Add crop
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label>Formulation</Label>
+              <Select
+                value={formulation}
+                onChange={(e) => setFormulation(e.target.value)}
+              >
+                <option value="">Select formulation…</option>
+                {FORMULATIONS.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Dose / Acre</Label>
+              <Input
+                value={dosePerAcre}
+                onChange={(e) => setDosePerAcre(e.target.value)}
+                placeholder="e.g. 250 ml / acre"
+              />
+            </div>
+            <div>
+              <Label>Target Pests (comma-separated)</Label>
+              <Input
+                value={targetPestsText}
+                onChange={(e) => setTargetPestsText(e.target.value)}
+                placeholder="e.g. Aphids, Whitefly, Bollworm"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label>Batch / Lot #</Label>
+              <Input
+                value={batchNo}
+                onChange={(e) => setBatchNo(e.target.value)}
+                placeholder="e.g. B-2026-04"
+              />
+            </div>
+            <div>
+              <Label>Expiry Date</Label>
+              <Input
+                type="date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Near-Expiry Alert (days)</Label>
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                value={expiryAlertDays}
+                onChange={(e) => setExpiryAlertDays(e.target.value)}
+                placeholder="30"
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="sm:col-span-2 lg:col-span-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">

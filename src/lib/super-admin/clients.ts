@@ -10,6 +10,7 @@ export type ClientListItem = {
   organization_id: string | null;
   banned: boolean;
   pos_enabled: boolean;
+  pesticide_enabled: boolean;
   created_at: string;
   company_count: number;
   companies: Array<{
@@ -20,9 +21,12 @@ export type ClientListItem = {
   }>;
 };
 
-function isMissingPosColumnError(message: string | undefined) {
+function isMissingFeatureColumnError(message: string | undefined) {
   const m = (message || "").toLowerCase();
-  return m.includes("pos_enabled") && (m.includes("column") || m.includes("schema cache"));
+  return (
+    (m.includes("pos_enabled") || m.includes("pesticide_enabled")) &&
+    (m.includes("column") || m.includes("schema cache"))
+  );
 }
 
 export async function listClients(): Promise<ClientListItem[]> {
@@ -70,7 +74,12 @@ export async function listClients(): Promise<ClientListItem[]> {
 
   const authUsers = new Map<
     string,
-    { email: string; banned: boolean; pos_enabled: boolean }
+    {
+      email: string;
+      banned: boolean;
+      pos_enabled: boolean;
+      pesticide_enabled: boolean;
+    }
   >();
 
   // Paginate auth users (admin API)
@@ -88,6 +97,7 @@ export async function listClients(): Promise<ClientListItem[]> {
         email: u.email || "",
         banned: Boolean(u.banned_until),
         pos_enabled: Boolean(appMeta.pos_enabled),
+        pesticide_enabled: Boolean(appMeta.pesticide_enabled),
       });
     }
     if (data.users.length < perPage) break;
@@ -99,8 +109,13 @@ export async function listClients(): Promise<ClientListItem[]> {
     const auth = authUsers.get(p.id);
     const companies = byUser.get(p.id) || [];
     const rawPos = (p as { pos_enabled?: unknown }).pos_enabled;
+    const rawPest = (p as { pesticide_enabled?: unknown }).pesticide_enabled;
     const posEnabled =
       typeof rawPos === "boolean" ? rawPos : Boolean(auth?.pos_enabled);
+    const pesticideEnabled =
+      typeof rawPest === "boolean"
+        ? rawPest
+        : Boolean(auth?.pesticide_enabled);
     return {
       id: p.id,
       email: auth?.email || "",
@@ -109,6 +124,7 @@ export async function listClients(): Promise<ClientListItem[]> {
       organization_id: p.organization_id,
       banned: auth?.banned || false,
       pos_enabled: posEnabled,
+      pesticide_enabled: pesticideEnabled,
       created_at: p.created_at,
       company_count: companies.filter((c) => c.is_active).length,
       companies,
@@ -125,12 +141,14 @@ export async function createClientUser(input: {
   companyIds?: string[];
   role?: AppRole;
   posEnabled?: boolean;
+  pesticideEnabled?: boolean;
 }) {
   const admin = createAdminClient();
   const email = input.email.trim().toLowerCase();
   const password = input.password;
   const fullName = input.fullName.trim();
   const posEnabled = Boolean(input.posEnabled);
+  const pesticideEnabled = Boolean(input.pesticideEnabled);
 
   if (!email || !password || password.length < 8) {
     throw new Error("Email and password (min 8 chars) are required");
@@ -143,7 +161,10 @@ export async function createClientUser(input: {
       password,
       email_confirm: true,
       user_metadata: { full_name: fullName },
-      app_metadata: { pos_enabled: posEnabled },
+      app_metadata: {
+        pos_enabled: posEnabled,
+        pesticide_enabled: pesticideEnabled,
+      },
     });
 
   if (createError || !created.user) {
@@ -165,10 +186,11 @@ export async function createClientUser(input: {
     .update({
       ...baseProfileUpdate,
       pos_enabled: posEnabled,
+      pesticide_enabled: pesticideEnabled,
     })
     .eq("id", userId);
 
-  if (profileError && isMissingPosColumnError(profileError.message)) {
+  if (profileError && isMissingFeatureColumnError(profileError.message)) {
     const retry = await admin
       .from("profiles")
       .update(baseProfileUpdate)
@@ -224,6 +246,7 @@ export async function provisionTenant(input: {
     fullName: string;
     phone?: string;
     posEnabled?: boolean;
+    pesticideEnabled?: boolean;
   };
 }) {
   const admin = createAdminClient();
@@ -291,6 +314,7 @@ export async function provisionTenant(input: {
     companyIds,
     role: "org_admin",
     posEnabled: Boolean(input.client.posEnabled),
+    pesticideEnabled: Boolean(input.client.pesticideEnabled),
   });
 
   return {

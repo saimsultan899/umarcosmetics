@@ -149,9 +149,47 @@ export function useReturnsList({
         const warehouseId = searchParams.get("warehouse") || "";
         const hrefPrefix = HREF_PREFIX[kind];
 
-        const allRows: DocumentListRow[] = docRows.map((r) => {
+        const prodById = new Map(prods.map((p) => [p.id, p]));
+        const whById = new Map(whs.map((w) => [w.id, w]));
+
+        const allRows: Array<DocumentListRow & { _whIds?: string[] }> = docRows.map((r) => {
           const party = pts.find((p) => p.id === String(r.party_id));
-          const wh = whs.find((w) => w.id === String(r.warehouse_id));
+          const wh = whById.get(String(r.warehouse_id));
+          let warehouseLabel = wh?.name || String(r.warehouse_name || "—");
+          let warehouseDetails: string | undefined;
+          const itemWhIds: string[] = [];
+
+          if (kind === "sale") {
+            const rawItems = (
+              Array.isArray(r.sale_return_items)
+                ? r.sale_return_items
+                : Array.isArray(r.items)
+                  ? r.items
+                  : []
+            ) as Array<Record<string, unknown>>;
+            const distinctWhIds = new Set<string>();
+            for (const item of rawItems) {
+              const p = prodById.get(String(item.product_id || ""));
+              if (p?.default_warehouse_id) {
+                distinctWhIds.add(p.default_warehouse_id);
+              }
+            }
+            itemWhIds.push(...distinctWhIds);
+            if (distinctWhIds.size > 1) {
+              warehouseLabel = "All companies";
+              const names = [...distinctWhIds]
+                .map((id) => whById.get(id)?.name)
+                .filter((n): n is string => Boolean(n))
+                .sort((a, b) => a.localeCompare(b));
+              if (names.length) warehouseDetails = names.join(", ");
+            } else if (distinctWhIds.size === 1) {
+              warehouseLabel =
+                whById.get([...distinctWhIds][0])?.name || warehouseLabel;
+            } else if (warehouseLabel === "—") {
+              warehouseLabel = "All companies";
+            }
+          }
+
           return {
             id: String(r.id),
             docNo: String(r.return_no || r.doc_no || r.id),
@@ -159,7 +197,8 @@ export function useReturnsList({
             partyLabel: party
               ? `${party.party_code} — ${party.name_en}`
               : String(r.party_name || "—"),
-            warehouseLabel: wh?.name || String(r.warehouse_name || "—"),
+            warehouseLabel,
+            warehouseDetails,
             paymentType: undefined,
             total: Number(r.grand_total ?? r.amount ?? 0),
             href: `${hrefPrefix}/${r.id}`,
@@ -167,13 +206,15 @@ export function useReturnsList({
             linesTable: "",
             linesFk: "",
             edited: wasEdited(r.created_at, r.updated_at),
+            _whIds: itemWhIds,
           };
         });
 
         const filtered = allRows.filter((row) => {
           if (warehouseId) {
+            const matchesItem = row._whIds?.includes(warehouseId);
             const wh = whs.find((w) => w.name === row.warehouseLabel);
-            if (!wh || wh.id !== warehouseId) return false;
+            if (!matchesItem && (!wh || wh.id !== warehouseId)) return false;
           }
           if (q) {
             const text = `${row.docNo} ${row.partyLabel} ${row.warehouseLabel}`.toLowerCase();

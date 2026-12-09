@@ -8,12 +8,11 @@ import { Label } from "@/components/ui/label";
 import { handleEnterAsNext } from "@/lib/keyboard/enter-nav";
 import { useSingleSubmit } from "@/lib/forms/single-submit";
 import { offlineAwareSubmit } from "@/lib/offline/offline-submit";
-import { createClient } from "@/lib/supabase/client";
 import type { Party } from "@/lib/types/database";
 import { AMOUNT_PLACEHOLDER, AMOUNT_STEP, formatPkr } from "@/lib/utils";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 type Line = {
   key: string;
@@ -61,6 +60,7 @@ export function JournalVoucherForm({
 }) {
   const router = useRouter();
   const closeDialog = useCreateDialogClose();
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
   const [date, setDate] = useState(
     editing?.date || new Date().toISOString().slice(0, 10),
   );
@@ -74,6 +74,22 @@ export function JournalVoucherForm({
   const singleSubmit = useSingleSubmit();
   const [error, setError] = useState<string | null>(null);
   const total = lines.reduce((s, l) => s + Number(l.amount || 0), 0);
+  const hasSameAccountLine = lines.some(
+    (l) =>
+      l.debit_party_id &&
+      l.credit_party_id &&
+      l.debit_party_id === l.credit_party_id,
+  );
+
+  function addLineAndFocus() {
+    setLines((prev) => [...prev, emptyLine()]);
+    requestAnimationFrame(() => {
+      const firstInput = tbodyRef.current?.querySelector<HTMLInputElement>(
+        "tr:last-child input",
+      );
+      firstInput?.focus();
+    });
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -135,7 +151,14 @@ export function JournalVoucherForm({
       onSubmit={onSubmit}
       className="space-y-5"
       data-enter-root
-      onKeyDown={(e) => handleEnterAsNext(e)}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.requestSubmit();
+          return;
+        }
+        handleEnterAsNext(e);
+      }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
@@ -159,8 +182,8 @@ export function JournalVoucherForm({
               <th className="px-3 py-2 w-12" />
             </tr>
           </thead>
-          <tbody>
-            {lines.map((line) => (
+          <tbody ref={tbodyRef}>
+            {lines.map((line, idx) => (
               <tr key={line.key} className="border-t border-[var(--border)]">
                 <td className="px-3 py-2">
                   <PartyCodeCell
@@ -213,6 +236,11 @@ export function JournalVoucherForm({
                 <td className="px-3 py-2">
                   <Input
                     value={line.narration}
+                    placeholder={
+                      idx === lines.length - 1
+                        ? "Narration (Enter for next line)"
+                        : ""
+                    }
                     onChange={(e) =>
                       setLines((prev) =>
                         prev.map((l) =>
@@ -220,11 +248,30 @@ export function JournalVoucherForm({
                         ),
                       )
                     }
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.ctrlKey &&
+                        !e.metaKey &&
+                        !e.altKey &&
+                        idx === lines.length - 1 &&
+                        line.debit_party_id &&
+                        line.credit_party_id &&
+                        line.debit_party_id !== line.credit_party_id &&
+                        Number(line.amount) > 0
+                      ) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        addLineAndFocus();
+                      }
+                    }}
                   />
                 </td>
                 <td className="px-3 py-2">
                   <button
                     type="button"
+                    data-enter-skip
+                    tabIndex={-1}
                     className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
                     onClick={() =>
                       setLines((prev) =>
@@ -245,7 +292,14 @@ export function JournalVoucherForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" variant="secondary" size="sm" onClick={() => setLines((p) => [...p, emptyLine()])}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          data-enter-skip
+          tabIndex={-1}
+          onClick={addLineAndFocus}
+        >
           <Plus className="h-4 w-4" />
           Add line
         </Button>
@@ -256,14 +310,23 @@ export function JournalVoucherForm({
                 (l) =>
                   l.debit_party_id &&
                   l.credit_party_id &&
+                  l.debit_party_id !== l.credit_party_id &&
                   Number(l.amount) > 0,
               ).length
             }{" "}
             lines
           </span>
-          <span className="ml-3 font-semibold">Total {formatPkr(total)}</span>
+          <span className="ml-3 font-semibold tabular-nums">
+            Total {formatPkr(total)}
+          </span>
         </p>
       </div>
+
+      {hasSameAccountLine ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          Debit and credit account cannot be the same on a journal line.
+        </p>
+      ) : null}
 
       {error ? (
         <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>

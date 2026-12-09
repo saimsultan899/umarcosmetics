@@ -18,6 +18,8 @@ export type DocumentListRow = {
   /** parties.route — shop sector / town for sale lists. */
   sectorLabel?: string;
   warehouseLabel?: string;
+  /** When multiple companies are on one document, lists all of them for quick-view. */
+  warehouseDetails?: string;
   paymentType?: string;
   total: number;
   href: string;
@@ -337,6 +339,93 @@ function applyDocumentSearch(
   return query.or(parts.join(","));
 }
 
+async function resolveSaleReturnCompanyLabels(
+  supabase: SupabaseClient,
+  companyId: string,
+  rows: DocumentListRow[],
+): Promise<DocumentListRow[]> {
+  if (!rows.length) return rows;
+  const ids = rows.map((r) => r.id);
+  const [{ data: items }, { data: whRows }] = await Promise.all([
+    supabase
+      .from("sale_return_items")
+      .select("sale_return_id, products(default_warehouse_id)")
+      .in("sale_return_id", ids),
+    supabase
+      .from("warehouses")
+      .select("id, name")
+      .eq("company_id", companyId),
+  ]);
+
+  const whNameById = new Map<string, string>(
+    (whRows || []).map((w) => [String(w.id), String(w.name)]),
+  );
+
+  const namesByReturn = new Map<string, Set<string>>();
+  for (const item of items || []) {
+    const retId = String(item.sale_return_id || "");
+    const prod = Array.isArray(item.products) ? item.products[0] : item.products;
+    const whId = (prod as { default_warehouse_id?: string | null } | null)
+      ?.default_warehouse_id;
+    if (!retId || !whId) continue;
+    const whName = whNameById.get(String(whId));
+    if (!whName) continue;
+    let set = namesByReturn.get(retId);
+    if (!set) {
+      set = new Set<string>();
+      namesByReturn.set(retId, set);
+    }
+    set.add(whName);
+  }
+
+  return rows.map((row) => {
+    const set = namesByReturn.get(row.id);
+    if (set && set.size > 1) {
+      const sorted = [...set].sort((a, b) => a.localeCompare(b));
+      return {
+        ...row,
+        warehouseLabel: "All companies",
+        warehouseDetails: sorted.join(", "),
+      };
+    }
+    if (set && set.size === 1) {
+      return { ...row, warehouseLabel: [...set][0] };
+    }
+    if (!row.warehouseLabel || row.warehouseLabel === "—") {
+      return { ...row, warehouseLabel: "All companies" };
+    }
+    return row;
+  });
+}
+
+async function findSaleReturnIdsForWarehouse(
+  supabase: SupabaseClient,
+  companyId: string,
+  warehouseId: string,
+): Promise<string[]> {
+  const [{ data: itemMatches }, { data: headerMatches }] = await Promise.all([
+    supabase
+      .from("sale_return_items")
+      .select("sale_return_id, products!inner(default_warehouse_id)")
+      .eq("company_id", companyId)
+      .eq("products.default_warehouse_id", warehouseId),
+    supabase
+      .from("sale_returns")
+      .select("id")
+      .eq("company_id", companyId)
+      .eq("warehouse_id", warehouseId),
+  ]);
+
+  const ids = new Set<string>();
+  for (const row of itemMatches || []) {
+    if (row.sale_return_id) ids.add(String(row.sale_return_id));
+  }
+  for (const row of headerMatches || []) {
+    if (row.id) ids.add(String(row.id));
+  }
+  return [...ids];
+}
+
 export async function fetchDocumentList(
   supabase: SupabaseClient,
   companyId: string,
@@ -377,6 +466,15 @@ export async function fetchDocumentList(
     config.warehouseSelect,
   ].filter(Boolean);
 
+  let saleReturnFilterIds: string[] | null = null;
+  if (warehouseId && config.table === "sale_returns") {
+    saleReturnFilterIds = await findSaleReturnIdsForWarehouse(
+      supabase,
+      companyId,
+      warehouseId,
+    );
+  }
+
   let listQuery = supabase
     .from(config.table)
     .select(selectParts.join(", "), { count: "exact" })
@@ -400,7 +498,15 @@ export async function fetchDocumentList(
   }
   listQuery = applyDocumentSearch(listQuery, term, config.docNoField, partyIds);
   if (warehouseId && config.warehouseSelect) {
-    listQuery = listQuery.eq("warehouse_id", warehouseId);
+    if (config.table === "sale_returns" && saleReturnFilterIds !== null) {
+      if (saleReturnFilterIds.length === 0) {
+        listQuery = listQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+      } else {
+        listQuery = listQuery.in("id", saleReturnFilterIds);
+      }
+    } else {
+      listQuery = listQuery.eq("warehouse_id", warehouseId);
+    }
   }
   if (options?.showPaymentFilter && payment !== "all" && config.paymentField) {
     listQuery = listQuery.eq(config.paymentField, payment);
@@ -443,7 +549,15 @@ export async function fetchDocumentList(
     partyIds,
   );
   if (warehouseId && config.warehouseSelect) {
-    summaryQuery = summaryQuery.eq("warehouse_id", warehouseId);
+    if (config.table === "sale_returns" && saleReturnFilterIds !== null) {
+      if (saleReturnFilterIds.length === 0) {
+        summaryQuery = summaryQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+      } else {
+        summaryQuery = summaryQuery.in("id", saleReturnFilterIds);
+      }
+    } else {
+      summaryQuery = summaryQuery.eq("warehouse_id", warehouseId);
+    }
   }
   if (options?.showPaymentFilter && payment !== "all" && config.paymentField) {
     summaryQuery = summaryQuery.eq(config.paymentField, payment);
@@ -460,9 +574,13 @@ export async function fetchDocumentList(
 
   if (error) throw new Error(error.message);
 
-  const rows = (data || []).map((row) =>
+  const mappedRows = (data || []).map((row) =>
     mapDocumentRow(row as unknown as Record<string, unknown>, config),
   );
+  const rows =
+    config.table === "sale_returns"
+      ? await resolveSaleReturnCompanyLabels(supabase, companyId, mappedRows)
+      : mappedRows;
   const total = count ?? 0;
   const pagination = buildPaginationMeta(total, paginationParams);
 

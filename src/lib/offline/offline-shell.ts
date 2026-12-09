@@ -13,6 +13,7 @@ export type OfflineShellSnapshot = {
   activeCompanyId: string | null;
   isSuperAdmin: boolean;
   posEnabled?: boolean;
+  pesticideEnabled?: boolean;
   company: {
     id: string;
     name: string;
@@ -201,6 +202,7 @@ export function buildOfflineShellSnapshot(input: {
       null,
     isSuperAdmin: Boolean(profile.is_super_admin),
     posEnabled: Boolean(profile.pos_enabled),
+    pesticideEnabled: Boolean(profile.pesticide_enabled),
     company,
     memberships,
     savedAt: new Date().toISOString(),

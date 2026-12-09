@@ -1,5 +1,6 @@
 "use client";
 
+import { getProductExpiryStatus } from "@/lib/products/expiry-status";
 import type { Product } from "@/lib/types/database";
 import { cn, formatNumber, formatPkr } from "@/lib/utils";
 import { Barcode, Search } from "lucide-react";
@@ -48,6 +49,29 @@ export function ItemCard({
         <p className="truncate text-[13px] font-medium text-slate-900">
           {product.name_en}
         </p>
+        {product.ingredients && product.ingredients.length > 0 ? (
+          <span className="hidden truncate rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 sm:inline">
+            {product.ingredients.join(", ")}
+          </span>
+        ) : null}
+        {(() => {
+          const exp = getProductExpiryStatus(
+            product.expiry_date,
+            product.expiry_alert_days,
+          );
+          if (!exp) return null;
+          return (
+            <span
+              className={
+                exp.kind === "expired"
+                  ? "shrink-0 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700"
+                  : "shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+              }
+            >
+              {exp.label}
+            </span>
+          );
+        })()}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">

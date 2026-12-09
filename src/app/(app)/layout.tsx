@@ -1,7 +1,11 @@
 import { AppShell } from "@/components/layout/app-shell";
 import { ShellSkeleton } from "@/components/ui/page-skeleton";
 import { effectivePermissions } from "@/lib/access/permissions";
-import { getMemberships, hasPosAccess } from "@/lib/auth";
+import {
+  getMemberships,
+  hasPesticideAccess,
+  hasPosAccess,
+} from "@/lib/auth";
 import type { Company } from "@/lib/types/database";
 import { Suspense } from "react";
 
@@ -31,6 +35,7 @@ export default async function AppLayout({
     Boolean(profile?.is_super_admin),
   );
   const posEnabled = hasPosAccess(profile, user);
+  const pesticideEnabled = hasPesticideAccess(profile, user);
 
   return (
     <Suspense fallback={<ShellSkeleton />}>
@@ -39,6 +44,7 @@ export default async function AppLayout({
         userName={profile?.full_name || user.email || "User"}
         isSuperAdmin={profile?.is_super_admin}
         posEnabled={posEnabled}
+        pesticideEnabled={pesticideEnabled}
         permissions={permissions}
         role={activeMembership?.role || null}
         profileData={(profile || { id: user.id }) as unknown as Record<string, unknown>}

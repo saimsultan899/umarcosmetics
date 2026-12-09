@@ -576,7 +576,13 @@ export function PosTerminal({
         const barcodeHit = productBarcodeValues(p).some((b) =>
           b.toLowerCase().includes(q),
         );
-        if (!code.includes(q) && !name.includes(q) && !barcodeHit) continue;
+        const agroHit = [
+          ...(p.ingredients || []),
+          ...(p.crop_types || []),
+          ...(p.target_pests || []),
+          p.formulation || "",
+        ].some((v) => v.toLowerCase().includes(q));
+        if (!code.includes(q) && !name.includes(q) && !barcodeHit && !agroHit) continue;
       }
       hits.push(p);
       if (hits.length >= 60) break;

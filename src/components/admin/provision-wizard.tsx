@@ -41,6 +41,7 @@ export function ProvisionWizard() {
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [posEnabled, setPosEnabled] = useState(false);
+  const [pesticideEnabled, setPesticideEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -83,6 +84,7 @@ export function ProvisionWizard() {
             fullName,
             phone: phone || undefined,
             posEnabled,
+            pesticideEnabled,
           },
         }),
       });
@@ -330,6 +332,25 @@ export function ProvisionWizard() {
                 </div>
               </label>
             </div>
+            <div className="sm:col-span-2">
+              <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+                  checked={pesticideEnabled}
+                  onChange={(e) => setPesticideEnabled(e.target.checked)}
+                />
+                <div>
+                  <p className="font-medium text-[var(--ink)]">
+                    Enable Pesticide / Agro module
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">
+                    Enables Ingredients master, crop types, formulation, dose
+                    per acre, and ingredient search in sales.
+                  </p>
+                </div>
+              </label>
+            </div>
           </div>
         ) : null}
 
@@ -350,6 +371,10 @@ export function ProvisionWizard() {
             <p>
               <span className="text-[var(--muted)]">Retail POS access:</span>{" "}
               <strong>{posEnabled ? "Enabled" : "Not enabled"}</strong>
+            </p>
+            <p>
+              <span className="text-[var(--muted)]">Pesticide / Agro module:</span>{" "}
+              <strong>{pesticideEnabled ? "Enabled" : "Not enabled"}</strong>
             </p>
             <p className="text-xs text-[var(--muted)]">
               Owner will be org admin on every company listed above. Same email

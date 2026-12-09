@@ -47,6 +47,7 @@ function userFromShell(shell: OfflineShellSnapshot): VerifiedAuthUser {
     aal: null,
     sessionId: null,
     posEnabled: Boolean(shell.posEnabled),
+    pesticideEnabled: Boolean(shell.pesticideEnabled),
   };
 }
 
@@ -57,6 +58,7 @@ function profileFromShell(shell: OfflineShellSnapshot): Profile {
     active_company_id: shell.activeCompanyId,
     is_super_admin: shell.isSuperAdmin,
     pos_enabled: Boolean(shell.posEnabled),
+    pesticide_enabled: Boolean(shell.pesticideEnabled),
   } as Profile;
 }
 
@@ -68,6 +70,18 @@ export function hasPosAccess(
   if (profile?.is_super_admin) return false;
   if (typeof profile?.pos_enabled === "boolean") return profile.pos_enabled;
   return Boolean(user?.posEnabled);
+}
+
+/** Whether a user login has Pesticide / Agro module access granted by Super Admin. */
+export function hasPesticideAccess(
+  profile?: { is_super_admin?: boolean; pesticide_enabled?: boolean } | null,
+  user?: { pesticideEnabled?: boolean } | null,
+): boolean {
+  if (profile?.is_super_admin) return false;
+  if (typeof profile?.pesticide_enabled === "boolean") {
+    return profile.pesticide_enabled;
+  }
+  return Boolean(user?.pesticideEnabled);
 }
 
 function membershipsFromShell(shell: OfflineShellSnapshot): CompanyMember[] {

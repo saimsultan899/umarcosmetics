@@ -24,6 +24,12 @@ export type VoucherRow = {
   sectorDetail?: string;
   salesmanId?: string | null;
   salesmanName?: string | null;
+  /** Debit / Credit accounts on Journal Vouchers (JV). */
+  debitLabel?: string;
+  debitDetail?: string;
+  creditLabel?: string;
+  creditDetail?: string;
+  lineCount?: number;
 };
 
 export type VoucherListResult = {
@@ -69,6 +75,42 @@ function partyLabels(
         ? sectorList[0]
         : `${sectorList.length} sectors`,
     sectorDetail,
+  };
+}
+
+function jvPartyLabels(
+  lines:
+    | Array<{
+        debit_party?: LineParty | LineParty[] | null;
+        credit_party?: LineParty | LineParty[] | null;
+      }>
+    | null
+    | undefined,
+) {
+  const debits: string[] = [];
+  const credits: string[] = [];
+  for (const line of lines || []) {
+    const d = Array.isArray(line.debit_party)
+      ? line.debit_party[0]
+      : line.debit_party;
+    if (d) {
+      const label = [d.party_code, d.name_en].filter(Boolean).join(" — ");
+      if (label && !debits.includes(label)) debits.push(label);
+    }
+    const c = Array.isArray(line.credit_party)
+      ? line.credit_party[0]
+      : line.credit_party;
+    if (c) {
+      const label = [c.party_code, c.name_en].filter(Boolean).join(" — ");
+      if (label && !credits.includes(label)) credits.push(label);
+    }
+  }
+  return {
+    debitLabel: debits.length <= 1 ? debits[0] : `${debits.length} accounts`,
+    debitDetail: debits.join(", ") || undefined,
+    creditLabel: credits.length <= 1 ? credits[0] : `${credits.length} accounts`,
+    creditDetail: credits.join(", ") || undefined,
+    lineCount: (lines || []).length,
   };
 }
 
@@ -132,6 +174,7 @@ export async function fetchVoucherList(
   const { from, to } = toRange(paginationParams);
   const q = spString(searchParams, "q") || "";
   const sector = (spString(searchParams, "sector") || "").trim();
+  const accountId = (spString(searchParams, "account") || "").trim();
   const fromDate = isoDateParam(spString(searchParams, "fromDate"));
   const toDate = isoDateParam(spString(searchParams, "toDate"));
   const salesman = (spString(searchParams, "salesman") || "").trim();
@@ -139,10 +182,29 @@ export async function fetchVoucherList(
   const term = escapeIlike(q);
   let restrictIds: string[] | null = null;
 
-  if (term || sector) {
+  if (term || sector || accountId) {
     async function voucherIdsForParties(partyIds: string[]) {
       const ids = new Set<string>();
       if (!partyIds.length) return ids;
+      if (voucherType === "JV") {
+        for (let i = 0; i < partyIds.length; i += 150) {
+          const chunk = partyIds.slice(i, i + 150);
+          const inList = chunk.join(",");
+          const { data: lineHits, error: lineErr } = await supabase
+            .from("voucher_lines")
+            .select("voucher_id")
+            .eq("company_id", companyId)
+            .or(
+              `party_id.in.(${inList}),debit_party_id.in.(${inList}),credit_party_id.in.(${inList})`,
+            )
+            .limit(10000);
+          if (lineErr) throw new Error(lineErr.message);
+          for (const row of lineHits || []) {
+            if (row.voucher_id) ids.add(String(row.voucher_id));
+          }
+        }
+        return ids;
+      }
       const { data: lineHits, error: lineErr } = await supabase
         .from("voucher_lines")
         .select("voucher_id")
@@ -154,6 +216,11 @@ export async function fetchVoucherList(
         if (row.voucher_id) ids.add(String(row.voucher_id));
       }
       return ids;
+    }
+
+    let accountVoucherIds: Set<string> | null = null;
+    if (accountId) {
+      accountVoucherIds = await voucherIdsForParties([accountId]);
     }
 
     let sectorVoucherIds: Set<string> | null = null;
@@ -205,17 +272,21 @@ export async function fetchVoucherList(
       }
     }
 
-    restrictIds = [
-      ...(term ? matched : sectorVoucherIds || new Set<string>()),
-    ];
+    let baseIds = term ? matched : sectorVoucherIds;
+    if (accountVoucherIds) {
+      baseIds = baseIds
+        ? new Set([...baseIds].filter((id) => accountVoucherIds!.has(id)))
+        : accountVoucherIds;
+    }
+    restrictIds = [...(baseIds || new Set<string>())];
   }
 
   let query = supabase
     .from("vouchers")
     .select(
-      // Hint party_id FK — voucher_lines also has debit/credit_party_id → parties,
-      // so bare `parties(...)` makes PostgREST reject the whole list as empty.
-      "id, voucher_no, voucher_date, total_amount, narration, salesman_id, salesman:salesmen!vouchers_salesman_id_fkey(full_name), voucher_lines(party_id, parties!voucher_lines_party_id_fkey(party_code, name_en, route))",
+      // Hint party_id / debit_party_id / credit_party_id FKs — voucher_lines has multiple FKs to parties,
+      // so bare `parties(...)` makes PostgREST reject the query.
+      "id, voucher_no, voucher_date, total_amount, narration, salesman_id, salesman:salesmen!vouchers_salesman_id_fkey(full_name), voucher_lines(party_id, debit_party_id, credit_party_id, parties!voucher_lines_party_id_fkey(party_code, name_en, route), debit_party:parties!voucher_lines_debit_party_id_fkey(party_code, name_en), credit_party:parties!voucher_lines_credit_party_id_fkey(party_code, name_en))",
       { count: "exact" },
     )
     .eq("company_id", companyId)
@@ -256,9 +327,15 @@ export async function fetchVoucherList(
       narration: string | null;
       salesman_id?: string | null;
       salesman?: { full_name?: string | null } | { full_name?: string | null }[] | null;
-      voucher_lines?: Array<{ parties?: LineParty | LineParty[] | null }>;
+      voucher_lines?: Array<{
+        parties?: LineParty | LineParty[] | null;
+        debit_party?: LineParty | LineParty[] | null;
+        credit_party?: LineParty | LineParty[] | null;
+      }>;
     };
     const labels = partyLabels(record.voucher_lines);
+    const jvLabels =
+      voucherType === "JV" ? jvPartyLabels(record.voucher_lines) : null;
     const salesmanRow = Array.isArray(record.salesman)
       ? record.salesman[0]
       : record.salesman;
@@ -274,6 +351,7 @@ export async function fetchVoucherList(
       partyDetail: labels.partyDetail,
       sectorLabel: labels.sectorLabel,
       sectorDetail: labels.sectorDetail,
+      ...(jvLabels || {}),
     };
   });
 
