@@ -33,6 +33,7 @@ export async function POST(request: Request) {
       organizationId?: string;
       companyIds?: string[];
       role?: string;
+      posEnabled?: boolean;
     };
 
     const created = await createClientUser({
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       organizationId: body.organizationId,
       companyIds: body.companyIds,
       role: (body.role as "org_admin") || "org_admin",
+      posEnabled: Boolean(body.posEnabled),
     });
 
     return NextResponse.json({ client: created });

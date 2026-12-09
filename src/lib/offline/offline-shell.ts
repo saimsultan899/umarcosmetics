@@ -12,11 +12,15 @@ export type OfflineShellSnapshot = {
   fullName: string;
   activeCompanyId: string | null;
   isSuperAdmin: boolean;
+  posEnabled?: boolean;
   company: {
     id: string;
     name: string;
     organization_id: string;
     city?: string | null;
+    phone?: string | null;
+    prepared_by?: string | null;
+    sale_stock_policy?: "block" | "confirm" | null;
   } | null;
   memberships: Array<{
     company_id: string;
@@ -147,6 +151,15 @@ export function buildOfflineShellSnapshot(input: {
           organization_id: String(companyRaw.organization_id || ""),
           city:
             companyRaw.city == null ? null : String(companyRaw.city),
+          phone:
+            companyRaw.phone == null ? null : String(companyRaw.phone),
+          prepared_by:
+            companyRaw.prepared_by == null
+              ? null
+              : String(companyRaw.prepared_by),
+          sale_stock_policy: (companyRaw.sale_stock_policy === "block"
+            ? "block"
+            : "confirm") as "block" | "confirm",
         }
       : null;
 
@@ -187,6 +200,7 @@ export function buildOfflineShellSnapshot(input: {
       company?.id ||
       null,
     isSuperAdmin: Boolean(profile.is_super_admin),
+    posEnabled: Boolean(profile.pos_enabled),
     company,
     memberships,
     savedAt: new Date().toISOString(),

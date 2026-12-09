@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
 import { type ReactNode } from "react";
 
@@ -10,11 +11,17 @@ import { type ReactNode } from "react";
  * searching a table (which only changes the query string) updates the rows in
  * place instead of remounting and re-animating the whole page.
  */
-export function PageTransition({ children }: { children: ReactNode }) {
+export function PageTransition({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const pathname = usePathname();
 
   return (
-    <div key={pathname} className="animate-page-in">
+    <div key={pathname} className={cn("animate-page-in", className)}>
       {children}
     </div>
   );

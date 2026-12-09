@@ -22,6 +22,7 @@ export async function PATCH(request: Request, { params }: Params) {
       phone?: string | null;
       organizationId?: string | null;
       banned?: boolean;
+      posEnabled?: boolean;
     };
 
     const admin = createAdminClient();
@@ -32,20 +33,61 @@ export async function PATCH(request: Request, { params }: Params) {
     if (body.organizationId !== undefined) {
       profilePatch.organization_id = body.organizationId;
     }
+    if (typeof body.posEnabled === "boolean") {
+      profilePatch.pos_enabled = body.posEnabled;
+    }
 
     if (Object.keys(profilePatch).length) {
-      const { error } = await admin
+      let { error } = await admin
         .from("profiles")
         .update(profilePatch)
         .eq("id", id)
         .eq("is_super_admin", false);
+
+      if (
+        error &&
+        "pos_enabled" in profilePatch &&
+        error.message.toLowerCase().includes("pos_enabled")
+      ) {
+        const { pos_enabled: _ignored, ...restPatch } = profilePatch;
+        if (Object.keys(restPatch).length) {
+          const retry = await admin
+            .from("profiles")
+            .update(restPatch)
+            .eq("id", id)
+            .eq("is_super_admin", false);
+          error = retry.error;
+        } else {
+          error = null;
+        }
+      }
+
       if (error) throw new Error(error.message);
     }
 
-    if (typeof body.banned === "boolean") {
-      const { error } = await admin.auth.admin.updateUserById(id, {
-        ban_duration: body.banned ? "876000h" : "none",
-      });
+    if (typeof body.banned === "boolean" || typeof body.posEnabled === "boolean") {
+      const authUpdate: {
+        ban_duration?: string;
+        app_metadata?: Record<string, unknown>;
+      } = {};
+
+      if (typeof body.banned === "boolean") {
+        authUpdate.ban_duration = body.banned ? "876000h" : "none";
+      }
+
+      if (typeof body.posEnabled === "boolean") {
+        const existing = await admin.auth.admin.getUserById(id);
+        const prevMeta = (existing.data?.user?.app_metadata || {}) as Record<
+          string,
+          unknown
+        >;
+        authUpdate.app_metadata = {
+          ...prevMeta,
+          pos_enabled: body.posEnabled,
+        };
+      }
+
+      const { error } = await admin.auth.admin.updateUserById(id, authUpdate);
       if (error) throw new Error(error.message);
     }
 

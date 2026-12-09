@@ -14,13 +14,16 @@ import { setOfflineSessionCookie } from "@/lib/offline/local-auth";
 import { createClient } from "@/lib/supabase/client";
 import type { Company } from "@/lib/types/database";
 import {
+  ArrowLeft,
   Cloud,
   CloudOff,
   LogOut,
   Menu,
+  Monitor,
   RefreshCw,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
 function canSwitchWithinGroup(memberships?: Record<string, unknown>[] | null) {
@@ -43,20 +46,27 @@ export function Topbar({
   company,
   userName,
   salesman = false,
+  posEnabled = false,
+  canCreateInvoices = false,
   memberships,
   onMenuClick,
 }: {
   company?: Company | null;
   userName?: string | null;
   salesman?: boolean;
+  posEnabled?: boolean;
+  canCreateInvoices?: boolean;
   memberships?: Record<string, unknown>[] | null;
   onMenuClick?: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const supabase = createClient();
   const { online, pending, syncing, runSync } = useSyncStatus();
   const [signingOut, setSigningOut] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const isPosPage = pathname === "/sales/pos" || pathname?.startsWith("/sales/pos/");
+  const showPosSwitch = posEnabled && canCreateInvoices;
 
   async function signOut() {
     setSigningOut(true);
@@ -74,18 +84,52 @@ export function Topbar({
   return (
     <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-white px-3 sm:h-16 sm:gap-3 sm:px-6">
       <div className="flex min-w-0 shrink items-center gap-2 sm:gap-3">
-        <button
-          type="button"
-          onClick={onMenuClick}
-          className="rounded-md p-2 text-[var(--ink)] hover:bg-[var(--surface-2)] lg:hidden"
-          aria-label="Open menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+        {!isPosPage ? (
+          <button
+            type="button"
+            onClick={onMenuClick}
+            className="rounded-md p-2 text-[var(--ink)] hover:bg-[var(--surface-2)] lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        ) : null}
+        {isPosPage ? (
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand)] text-white font-bold text-xs shadow-xs">
+              POS
+            </div>
+            <div className="hidden sm:block leading-tight">
+              <p className="text-sm font-semibold text-[var(--ink)]">
+                {company?.name || "Retail POS"}
+              </p>
+              <p className="text-[11px] text-[var(--muted)]">Counter Billing</p>
+            </div>
+          </div>
+        ) : null}
         <HeaderClock />
       </div>
 
       <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2 xl:gap-3">
+        {showPosSwitch ? (
+          isPosPage ? (
+            <Link
+              href={salesman ? "/field" : "/dashboard"}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--brand)] hover:bg-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-[var(--brand)]" />
+              <span>Back to Admin</span>
+            </Link>
+          ) : (
+            <Link
+              href="/sales/pos"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 py-1.5 text-xs font-semibold !text-white shadow-xs transition hover:opacity-95"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              <span>Switch to POS</span>
+            </Link>
+          )
+        ) : null}
         {salesman ? null : <CommandPalette companyId={company?.id} />}
         {salesman ? null : <AlertsMenu companyId={company?.id} />}
 

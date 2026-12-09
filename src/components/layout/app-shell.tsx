@@ -23,6 +23,7 @@ export function AppShell({
   company,
   userName,
   isSuperAdmin,
+  posEnabled = false,
   permissions = [],
   role = null,
   profileData,
@@ -32,6 +33,7 @@ export function AppShell({
   company?: Company | null;
   userName?: string | null;
   isSuperAdmin?: boolean;
+  posEnabled?: boolean;
   permissions?: string[];
   role?: string | null;
   profileData?: Record<string, unknown> | null;
@@ -69,18 +71,22 @@ export function AppShell({
   }
 
   const salesman = role === "salesman";
-  const salesmanNav = salesman ? salesmanNavFor(permissions) : undefined;
+  const salesmanNav = salesman
+    ? salesmanNavFor(permissions, posEnabled)
+    : undefined;
 
   useEffect(() => {
     if (!salesman || !pathname) return;
-    if (salesmanCanOpen(pathname, permissions)) return;
+    if (salesmanCanOpen(pathname, permissions, posEnabled)) return;
     router.replace("/field");
-  }, [salesman, pathname, permissions, router]);
+  }, [salesman, pathname, permissions, posEnabled, router]);
 
   const selectShell =
     pathname === "/select-company" || pathname.startsWith("/select-company/");
   const platformShell =
     pathname === "/super-admin" || pathname.startsWith("/super-admin/");
+  const posShell =
+    pathname === "/sales/pos" || pathname.startsWith("/sales/pos/");
 
   // Platform accounts must never sit in the tenant ERP shell.
   useEffect(() => {
@@ -141,7 +147,7 @@ export function AppShell({
     >
       <div className="flex h-screen overflow-hidden">
         <NavigationProgress />
-        {mobileNavOpen ? (
+        {!posShell && mobileNavOpen ? (
           <button
             type="button"
             aria-label="Close navigation"
@@ -150,30 +156,49 @@ export function AppShell({
           />
         ) : null}
 
-        <Sidebar
-          companyName={company?.name}
-          isSuperAdmin={false}
-          permissions={permissions}
-          nav={salesmanNav}
-          mobileOpen={mobileNavOpen}
-          collapsed={sidebarCollapsed}
-          onMobileClose={() => setMobileNavOpen(false)}
-          onToggleCollapsed={toggleSidebarCollapsed}
-        />
+        {!posShell ? (
+          <Sidebar
+            companyName={company?.name}
+            isSuperAdmin={false}
+            posEnabled={posEnabled}
+            permissions={permissions}
+            nav={salesmanNav}
+            mobileOpen={mobileNavOpen}
+            collapsed={sidebarCollapsed}
+            onMobileClose={() => setMobileNavOpen(false)}
+            onToggleCollapsed={toggleSidebarCollapsed}
+          />
+        ) : null}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)]">
           <Topbar
             company={company}
             userName={userName}
             salesman={salesman}
+            posEnabled={posEnabled}
+            canCreateInvoices={permissions.includes("create_invoices")}
             memberships={membershipsData}
             onMenuClick={() => setMobileNavOpen(true)}
           />
           <OfflineBanner companyId={company?.id} />
-          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[var(--background)] p-4 sm:p-6">
-            <PageTransition>{children}</PageTransition>
+          <main
+            className={
+              posShell
+                ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)] p-2.5 sm:p-3"
+                : "min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[var(--background)] p-4 sm:p-6"
+            }
+          >
+            <PageTransition
+              className={
+                posShell ? "flex h-full min-h-0 flex-1 flex-col" : undefined
+              }
+            >
+              {children}
+            </PageTransition>
           </main>
-          {salesman ? null : <QuickActionsFab permissions={permissions} />}
+          {salesman || posShell ? null : (
+            <QuickActionsFab permissions={permissions} posEnabled={posEnabled} />
+          )}
         </div>
       </div>
     </SyncProvider>

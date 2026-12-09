@@ -46,6 +46,7 @@ export type Profile = {
   full_name: string | null;
   phone: string | null;
   is_super_admin: boolean;
+  pos_enabled?: boolean;
   organization_id: string | null;
   active_company_id: string | null;
   created_at: string;

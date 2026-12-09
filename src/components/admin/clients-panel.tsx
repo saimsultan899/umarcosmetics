@@ -78,15 +78,22 @@ export function ClientsPanel({
                       </p>
                     </td>
                     <td>
-                      <span
-                        className={
-                          c.banned
-                            ? "rounded-full bg-rose-50 px-2 py-1 text-xs font-semibold uppercase text-rose-700"
-                            : "rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold uppercase text-emerald-700"
-                        }
-                      >
-                        {c.banned ? "Disabled" : "Active"}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={
+                            c.banned
+                              ? "rounded-full bg-rose-50 px-2 py-1 text-xs font-semibold uppercase text-rose-700"
+                              : "rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold uppercase text-emerald-700"
+                          }
+                        >
+                          {c.banned ? "Disabled" : "Active"}
+                        </span>
+                        {c.pos_enabled ? (
+                          <span className="rounded-full bg-sky-50 px-2 py-1 text-xs font-semibold uppercase text-sky-700">
+                            POS
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="text-right">
                       <Link

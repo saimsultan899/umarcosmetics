@@ -27,6 +27,7 @@ export async function POST(request: Request) {
         password: string;
         fullName: string;
         phone?: string;
+        posEnabled?: boolean;
       };
     };
 

@@ -123,6 +123,14 @@ const SLIP_CSS = `
     display: block;
     white-space: nowrap;
   }
+  .th-remarks {
+    margin-top: 0.8mm;
+    font-size: 12px;
+    font-weight: 700;
+    word-break: break-word;
+    white-space: pre-wrap;
+    color: #000;
+  }
   /* Exactly 2 line feeds before cutter — not 4+. */
   .th-cut-feed {
     display: block;

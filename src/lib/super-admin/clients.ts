@@ -9,6 +9,7 @@ export type ClientListItem = {
   phone: string | null;
   organization_id: string | null;
   banned: boolean;
+  pos_enabled: boolean;
   created_at: string;
   company_count: number;
   companies: Array<{
@@ -19,13 +20,18 @@ export type ClientListItem = {
   }>;
 };
 
+function isMissingPosColumnError(message: string | undefined) {
+  const m = (message || "").toLowerCase();
+  return m.includes("pos_enabled") && (m.includes("column") || m.includes("schema cache"));
+}
+
 export async function listClients(): Promise<ClientListItem[]> {
   const admin = createAdminClient();
   const supabase = await createClient();
 
   const { data: profiles, error } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, organization_id, created_at, is_super_admin")
+    .select("*")
     .eq("is_super_admin", false)
     .order("created_at", { ascending: false });
 
@@ -64,7 +70,7 @@ export async function listClients(): Promise<ClientListItem[]> {
 
   const authUsers = new Map<
     string,
-    { email: string; banned: boolean }
+    { email: string; banned: boolean; pos_enabled: boolean }
   >();
 
   // Paginate auth users (admin API)
@@ -77,9 +83,11 @@ export async function listClients(): Promise<ClientListItem[]> {
     });
     if (listError) throw new Error(listError.message);
     for (const u of data.users) {
+      const appMeta = (u.app_metadata || {}) as Record<string, unknown>;
       authUsers.set(u.id, {
         email: u.email || "",
         banned: Boolean(u.banned_until),
+        pos_enabled: Boolean(appMeta.pos_enabled),
       });
     }
     if (data.users.length < perPage) break;
@@ -90,6 +98,9 @@ export async function listClients(): Promise<ClientListItem[]> {
   return rows.map((p) => {
     const auth = authUsers.get(p.id);
     const companies = byUser.get(p.id) || [];
+    const rawPos = (p as { pos_enabled?: unknown }).pos_enabled;
+    const posEnabled =
+      typeof rawPos === "boolean" ? rawPos : Boolean(auth?.pos_enabled);
     return {
       id: p.id,
       email: auth?.email || "",
@@ -97,6 +108,7 @@ export async function listClients(): Promise<ClientListItem[]> {
       phone: p.phone,
       organization_id: p.organization_id,
       banned: auth?.banned || false,
+      pos_enabled: posEnabled,
       created_at: p.created_at,
       company_count: companies.filter((c) => c.is_active).length,
       companies,
@@ -112,11 +124,13 @@ export async function createClientUser(input: {
   organizationId?: string | null;
   companyIds?: string[];
   role?: AppRole;
+  posEnabled?: boolean;
 }) {
   const admin = createAdminClient();
   const email = input.email.trim().toLowerCase();
   const password = input.password;
   const fullName = input.fullName.trim();
+  const posEnabled = Boolean(input.posEnabled);
 
   if (!email || !password || password.length < 8) {
     throw new Error("Email and password (min 8 chars) are required");
@@ -129,6 +143,7 @@ export async function createClientUser(input: {
       password,
       email_confirm: true,
       user_metadata: { full_name: fullName },
+      app_metadata: { pos_enabled: posEnabled },
     });
 
   if (createError || !created.user) {
@@ -138,15 +153,28 @@ export async function createClientUser(input: {
   const userId = created.user.id;
   const role: AppRole = input.role || "org_admin";
 
-  const { error: profileError } = await admin
+  const baseProfileUpdate = {
+    full_name: fullName,
+    phone: input.phone?.trim() || null,
+    organization_id: input.organizationId || null,
+    is_super_admin: false,
+  };
+
+  let { error: profileError } = await admin
     .from("profiles")
     .update({
-      full_name: fullName,
-      phone: input.phone?.trim() || null,
-      organization_id: input.organizationId || null,
-      is_super_admin: false,
+      ...baseProfileUpdate,
+      pos_enabled: posEnabled,
     })
     .eq("id", userId);
+
+  if (profileError && isMissingPosColumnError(profileError.message)) {
+    const retry = await admin
+      .from("profiles")
+      .update(baseProfileUpdate)
+      .eq("id", userId);
+    profileError = retry.error;
+  }
 
   if (profileError) {
     // Best-effort cleanup
@@ -195,6 +223,7 @@ export async function provisionTenant(input: {
     password: string;
     fullName: string;
     phone?: string;
+    posEnabled?: boolean;
   };
 }) {
   const admin = createAdminClient();
@@ -261,6 +290,7 @@ export async function provisionTenant(input: {
     organizationId: org.id,
     companyIds,
     role: "org_admin",
+    posEnabled: Boolean(input.client.posEnabled),
   });
 
   return {

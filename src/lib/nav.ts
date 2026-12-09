@@ -123,13 +123,19 @@ export const mainNav: NavItem[] = [
 ];
 
 /** Screens a salesman may open. Office pages stay off this list. */
-export function salesmanNavFor(permissions: readonly string[]): NavItem[] {
+export function salesmanNavFor(
+  permissions: readonly string[],
+  posEnabled = false,
+): NavItem[] {
   const items: NavItem[] = [
     { label: "Dashboard", href: "/field", icon: LayoutDashboard },
     { label: "My shops", href: "/field/shops", icon: Users },
     { label: "Take order", href: "/field/order", icon: ShoppingCart },
   ];
   if (permissions.includes("create_invoices")) {
+    if (posEnabled) {
+      items.push({ label: "Retail POS", href: "/sales/pos", icon: ShoppingCart });
+    }
     items.push({ label: "Quick sale", href: "/field/sale", icon: ShoppingCart });
   }
   if (permissions.includes("create_vouchers")) {
@@ -166,7 +172,18 @@ export function salesmanNavFor(permissions: readonly string[]): NavItem[] {
   return items;
 }
 
-export function salesmanCanOpen(path: string, permissions: readonly string[]) {
+export function salesmanCanOpen(
+  path: string,
+  permissions: readonly string[],
+  posEnabled = false,
+) {
+  if (
+    (path === "/sales/pos" || path.startsWith("/sales/pos/")) &&
+    posEnabled &&
+    permissions.includes("create_invoices")
+  ) {
+    return true;
+  }
   if (path.startsWith("/field/sale") && !permissions.includes("create_invoices")) {
     return false;
   }

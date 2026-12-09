@@ -40,6 +40,7 @@ export function ProvisionWizard() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
+  const [posEnabled, setPosEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -81,6 +82,7 @@ export function ProvisionWizard() {
             password,
             fullName,
             phone: phone || undefined,
+            posEnabled,
           },
         }),
       });
@@ -309,6 +311,25 @@ export function ProvisionWizard() {
               <Label>Phone</Label>
               <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
+            <div className="sm:col-span-2">
+              <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+                  checked={posEnabled}
+                  onChange={(e) => setPosEnabled(e.target.checked)}
+                />
+                <div>
+                  <p className="font-medium text-[var(--ink)]">
+                    Enable Retail POS counter access
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">
+                    Allow this retail / counter client to use the dedicated POS
+                    screen for direct paid bills and 80mm thermal receipts.
+                  </p>
+                </div>
+              </label>
+            </div>
           </div>
         ) : null}
 
@@ -325,6 +346,10 @@ export function ProvisionWizard() {
             <p>
               <span className="text-[var(--muted)]">Client:</span> {fullName} ·{" "}
               {email}
+            </p>
+            <p>
+              <span className="text-[var(--muted)]">Retail POS access:</span>{" "}
+              <strong>{posEnabled ? "Enabled" : "Not enabled"}</strong>
             </p>
             <p className="text-xs text-[var(--muted)]">
               Owner will be org admin on every company listed above. Same email

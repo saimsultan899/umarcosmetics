@@ -46,6 +46,7 @@ function userFromShell(shell: OfflineShellSnapshot): VerifiedAuthUser {
     role: "authenticated",
     aal: null,
     sessionId: null,
+    posEnabled: Boolean(shell.posEnabled),
   };
 }
 
@@ -55,7 +56,18 @@ function profileFromShell(shell: OfflineShellSnapshot): Profile {
     full_name: shell.fullName,
     active_company_id: shell.activeCompanyId,
     is_super_admin: shell.isSuperAdmin,
+    pos_enabled: Boolean(shell.posEnabled),
   } as Profile;
+}
+
+/** Whether a user login has Retail POS feature access granted by Super Admin. */
+export function hasPosAccess(
+  profile?: { is_super_admin?: boolean; pos_enabled?: boolean } | null,
+  user?: { posEnabled?: boolean } | null,
+): boolean {
+  if (profile?.is_super_admin) return false;
+  if (typeof profile?.pos_enabled === "boolean") return profile.pos_enabled;
+  return Boolean(user?.posEnabled);
 }
 
 function membershipsFromShell(shell: OfflineShellSnapshot): CompanyMember[] {

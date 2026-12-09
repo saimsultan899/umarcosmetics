@@ -279,16 +279,25 @@ function NavGroup({
   );
 }
 
-function navForPermissions(items: NavItem[], permissions: string[]): NavItem[] {
+function navForPermissions(
+  items: NavItem[],
+  permissions: string[],
+  posEnabled: boolean,
+): NavItem[] {
   const canReports = permissions.includes("view_reports");
   const canUsers = permissions.includes("manage_users");
+  const canPos = posEnabled && permissions.includes("create_invoices");
   return items.flatMap((item) => {
     if (!item.children) return [item];
-    const children = item.children.filter((child) => {
+    const baseChildren = item.children.filter((child) => {
       if (child.href.startsWith("/reports") && !canReports) return false;
       if (child.href.startsWith("/settings/users") && !canUsers) return false;
       return true;
     });
+    const children =
+      item.label === "Sales" && canPos
+        ? [{ label: "Retail POS", href: "/sales/pos" }, ...baseChildren]
+        : baseChildren;
     if (!children.length) return [];
     return [{ ...item, children }];
   });
@@ -297,6 +306,7 @@ function navForPermissions(items: NavItem[], permissions: string[]): NavItem[] {
 export function Sidebar({
   companyName,
   isSuperAdmin,
+  posEnabled = false,
   permissions = [],
   nav,
   mobileOpen = false,
@@ -306,6 +316,7 @@ export function Sidebar({
 }: {
   companyName?: string | null;
   isSuperAdmin?: boolean;
+  posEnabled?: boolean;
   permissions?: string[];
   /** When set, this menu replaces the office navigation. */
   nav?: NavItem[];
@@ -337,8 +348,8 @@ export function Sidebar({
   }, [pathname, searchParams]);
 
   const tenantNav = useMemo(
-    () => nav ?? navForPermissions(mainNav, permissions),
-    [nav, permissions],
+    () => nav ?? navForPermissions(mainNav, permissions, posEnabled),
+    [nav, permissions, posEnabled],
   );
 
   const allGroups = useMemo(

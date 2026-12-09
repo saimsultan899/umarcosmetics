@@ -31,6 +31,7 @@ export function ClientDetailPanel({
   const router = useRouter();
   const [fullName, setFullName] = useState(client.full_name || "");
   const [phone, setPhone] = useState(client.phone || "");
+  const [posEnabled, setPosEnabled] = useState(Boolean(client.pos_enabled));
   const [companyId, setCompanyId] = useState("");
   const [role, setRole] = useState<AppRole>("org_admin");
   const [newPassword, setNewPassword] = useState("");
@@ -48,7 +49,7 @@ export function ClientDetailPanel({
       const res = await fetch(`/api/super-admin/clients/${client.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, phone }),
+        body: JSON.stringify({ fullName, phone, posEnabled }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
@@ -75,6 +76,33 @@ export function ClientDetailPanel({
       setMessage(banned ? "Client disabled" : "Client enabled");
       router.refresh();
     } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function togglePosAccess(next: boolean) {
+    setPosEnabled(next);
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/clients/${client.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ posEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Retail POS feature enabled for this user"
+          : "Retail POS feature disabled for this user",
+      );
+      router.refresh();
+    } catch (err) {
+      setPosEnabled(!next);
       setError(err instanceof Error ? err.message : "Failed");
     } finally {
       setLoading(false);
@@ -294,6 +322,48 @@ export function ClientDetailPanel({
           Save profile
         </Button>
       </form>
+
+      <div className="panel space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
+              Feature access
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Optional modules managed only by platform super admin.
+            </p>
+          </div>
+          <span
+            className={
+              posEnabled
+                ? "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold uppercase text-emerald-700"
+                : "rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold uppercase text-[var(--muted)]"
+            }
+          >
+            {posEnabled ? "POS Enabled" : "POS Disabled"}
+          </span>
+        </div>
+
+        <label className="flex items-start justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-sm cursor-pointer">
+          <div>
+            <p className="font-medium text-[var(--ink)]">
+              Retail POS counter (Direct paid billing)
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Allows this user to open the Retail POS counter screen under Sales
+              for barcode / quick item billing, cash change calculation, and
+              instant 80mm thermal receipts.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]"
+            checked={posEnabled}
+            disabled={loading}
+            onChange={(e) => void togglePosAccess(e.target.checked)}
+          />
+        </label>
+      </div>
 
       <form onSubmit={resetPassword} className="panel space-y-3 p-5">
         <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">

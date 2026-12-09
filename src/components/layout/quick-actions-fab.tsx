@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import {
   Archive,
   Banknote,
+  Barcode,
   BookOpen,
   ClipboardList,
   HandCoins,
@@ -34,9 +35,18 @@ type FabAction = {
   href: string;
   icon: LucideIcon;
   permission?: string;
+  requiresPos?: boolean;
 };
 
 const ACTIONS: FabAction[] = [
+  {
+    id: "pos",
+    label: "Retail POS",
+    href: "/sales/pos",
+    icon: Barcode,
+    permission: "create_invoices",
+    requiresPos: true,
+  },
   {
     id: "recovery",
     label: "Record recovery",
@@ -151,8 +161,10 @@ const ACTIONS: FabAction[] = [
 
 export function QuickActionsFab({
   permissions = [],
+  posEnabled = false,
 }: {
   permissions?: string[];
+  posEnabled?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -163,9 +175,10 @@ export function QuickActionsFab({
     () =>
       ACTIONS.filter(
         (action) =>
-          !action.permission || permissions.includes(action.permission),
+          (!action.permission || permissions.includes(action.permission)) &&
+          (!action.requiresPos || posEnabled),
       ),
-    [permissions],
+    [permissions, posEnabled],
   );
 
   // Field app has its own bottom nav — keep this ERP FAB off those screens.

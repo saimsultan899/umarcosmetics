@@ -32,6 +32,7 @@ export function ClientForm({
       .filter((c) => c.organization_id === firstOrg)
       .map((c) => c.id);
   });
+  const [posEnabled, setPosEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdCreds, setCreatedCreds] = useState<{
@@ -71,6 +72,7 @@ export function ClientForm({
           organizationId: organizationId || null,
           companyIds,
           role: "org_admin",
+          posEnabled,
         }),
       });
       const data = await res.json();
@@ -209,6 +211,24 @@ export function ClientForm({
           </div>
         </div>
       ) : null}
+
+      <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+          checked={posEnabled}
+          onChange={(e) => setPosEnabled(e.target.checked)}
+        />
+        <div>
+          <p className="font-medium text-[var(--ink)]">
+            Enable Retail POS counter access
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            Gives this user access to the fast Retail POS counter screen for
+            direct paid / walk-in billing and thermal slips.
+          </p>
+        </div>
+      </label>
 
       {error ? (
         <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">

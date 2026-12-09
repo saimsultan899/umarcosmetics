@@ -13,9 +13,14 @@ export type VerifiedAuthUser = {
   role: string | null;
   aal: string | null;
   sessionId: string | null;
+  posEnabled?: boolean;
 };
 
 function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
+  const appMeta =
+    claims.app_metadata && typeof claims.app_metadata === "object"
+      ? (claims.app_metadata as Record<string, unknown>)
+      : null;
   return {
     id: String(claims.sub),
     email: typeof claims.email === "string" ? claims.email : null,
@@ -23,6 +28,10 @@ function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
     aal: typeof claims.aal === "string" ? claims.aal : null,
     sessionId:
       typeof claims.session_id === "string" ? claims.session_id : null,
+    posEnabled:
+      typeof appMeta?.pos_enabled === "boolean"
+        ? appMeta.pos_enabled
+        : undefined,
   };
 }
 
