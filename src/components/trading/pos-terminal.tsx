@@ -563,28 +563,42 @@ export function PosTerminal({
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const hits: Product[] = [];
+    const hits: Array<{ product: Product; matchedIngredient?: string }> = [];
     for (const p of catalog.products) {
       if (p.is_active === false) continue;
       if (selectedCategory !== "ALL") {
         const cat = (p.category_group || p.product_type || "").trim();
         if (cat !== selectedCategory) continue;
       }
+      
+      let matchedIngredient: string | undefined;
+      
       if (q) {
         const code = (p.code || "").toLowerCase();
         const name = (p.name_en || "").toLowerCase();
         const barcodeHit = productBarcodeValues(p).some((b) =>
           b.toLowerCase().includes(q),
         );
-        const agroHit = [
-          ...(p.ingredients || []),
-          ...(p.crop_types || []),
-          ...(p.target_pests || []),
-          p.formulation || "",
-        ].some((v) => v.toLowerCase().includes(q));
+        
+        // Check ingredients and track which one matched
+        const matchedIng = (p.ingredients || []).find((ing) =>
+          ing.toLowerCase().includes(q)
+        );
+        const cropHit = (p.crop_types || []).some((v) => v.toLowerCase().includes(q));
+        const pestHit = (p.target_pests || []).some((v) => v.toLowerCase().includes(q));
+        const formulationHit = (p.formulation || "").toLowerCase().includes(q);
+        
+        const agroHit = matchedIng || cropHit || pestHit || formulationHit;
+        
         if (!code.includes(q) && !name.includes(q) && !barcodeHit && !agroHit) continue;
+        
+        // Store matched ingredient to display
+        if (matchedIng) {
+          matchedIngredient = matchedIng;
+        }
       }
-      hits.push(p);
+      
+      hits.push({ product: p, matchedIngredient });
       if (hits.length >= 60) break;
     }
     return hits;

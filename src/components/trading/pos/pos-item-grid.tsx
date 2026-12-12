@@ -13,12 +13,14 @@ export function ItemCard({
   stock,
   inBill,
   onAdd,
+  matchedIngredient,
 }: {
   product: Product;
   rate: number;
   stock: number;
   inBill: boolean;
   onAdd: () => void;
+  matchedIngredient?: string | null;
 }) {
   const reorderLevel = Number(product.reorder_level || 5);
   const stockBadgeClass =
@@ -49,7 +51,11 @@ export function ItemCard({
         <p className="truncate text-[13px] font-medium text-slate-900">
           {product.name_en}
         </p>
-        {product.ingredients && product.ingredients.length > 0 ? (
+        {matchedIngredient ? (
+          <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+            {matchedIngredient}
+          </span>
+        ) : product.ingredients && product.ingredients.length > 0 ? (
           <span className="hidden truncate rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 sm:inline">
             {product.ingredients.join(", ")}
           </span>
@@ -114,7 +120,7 @@ export function ItemGrid({
   categories: string[];
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
-  products: Product[];
+  products: Array<{ product: Product; matchedIngredient?: string }>;
   priceMode: PriceMode;
   getOnHand: (p: Product) => number;
   cartQtyMap: Map<string, number>;
@@ -137,8 +143,8 @@ export function ItemGrid({
     activeEl?.scrollIntoView({ block: "nearest" });
   }, [clampedIndex, hasSearch]);
 
-  function pickItem(product: Product) {
-    onSelectProduct(product);
+  function pickItem(item: { product: Product; matchedIngredient?: string }) {
+    onSelectProduct(item.product);
     setActiveIndex(0);
   }
 
@@ -171,7 +177,7 @@ export function ItemGrid({
       if (!q) return;
       const exact = onExactMatchOrSubmit(q);
       if (exact) {
-        pickItem(exact);
+        pickItem({ product: exact });
         return;
       }
       const highlighted = dropdownResults[clampedIndex];
@@ -229,8 +235,9 @@ export function ItemGrid({
             >
               {dropdownResults.length ? (
                 <>
-                  {dropdownResults.map((p, idx) => {
+                  {dropdownResults.map((item, idx) => {
                     const isActive = idx === clampedIndex;
+                    const p = item.product;
                     const rate = pickProductRate(p, priceMode);
                     const stock = getOnHand(p);
                     return (
@@ -241,7 +248,7 @@ export function ItemGrid({
                         aria-selected={isActive}
                         data-search-idx={idx}
                         onMouseEnter={() => setActiveIndex(idx)}
-                        onClick={() => pickItem(p)}
+                        onClick={() => pickItem(item)}
                         className={cn(
                           "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition",
                           isActive
@@ -261,6 +268,14 @@ export function ItemGrid({
                             </span>
                           ) : null}
                           <p className="truncate font-semibold">{p.name_en}</p>
+                          {item.matchedIngredient ? (
+                            <span className={cn(
+                              "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                              isActive ? "bg-emerald-600 text-white" : "bg-emerald-100 text-emerald-700"
+                            )}>
+                              {item.matchedIngredient}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span
@@ -322,14 +337,15 @@ export function ItemGrid({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {products.length ? (
           <div className="divide-y divide-slate-100">
-            {products.map((p) => (
+            {products.map((item) => (
               <ItemCard
-                key={p.id}
-                product={p}
-                rate={pickProductRate(p, priceMode)}
-                stock={getOnHand(p)}
-                inBill={(cartQtyMap.get(p.id) || 0) > 0}
-                onAdd={() => pickItem(p)}
+                key={item.product.id}
+                product={item.product}
+                rate={pickProductRate(item.product, priceMode)}
+                stock={getOnHand(item.product)}
+                inBill={(cartQtyMap.get(item.product.id) || 0) > 0}
+                onAdd={() => pickItem(item)}
+                matchedIngredient={item.matchedIngredient}
               />
             ))}
           </div>
