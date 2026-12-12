@@ -1,7 +1,7 @@
 {
   "name": "apex-codester",
   "version": "0.1.7",
-  "description": "Apex Codester Distribution Software — offline-first multi-company distribution ERP",
+  "description": "Apex Codester — offline-first multi-company distribution ERP",
   "author": "Saim Sultan",
   "private": true,
   "main": "electron/main.js",

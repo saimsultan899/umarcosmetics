@@ -1,8 +1,8 @@
-# Apex Codester Distribution Software
+# Apex Codester
 
 Modern multi-company distribution ERP for the Pakistan market (replacement for the legacy Accounts & Inventory Management System).
 
-**Supabase project:** `Apex Codester Distribution Software`  
+**Supabase project:** `Apex Codester`  
 **Org ref:** `cxuvawvbjxerhckgakga`  
 **Project ref:** `kbkgffdskjedtrpebcyk`  
 **URL:** https://kbkgffdskjedtrpebcyk.supabase.co

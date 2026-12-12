@@ -884,7 +884,7 @@ export function CashManagementView({
           </tbody>
         </table>
         <div className="report-print-foot">
-          <span>Umar Distribution Software</span>
+          <span>Apex Codester</span>
           <span>Computer-generated report</span>
         </div>
       </div>

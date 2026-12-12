@@ -838,7 +838,7 @@ function LoginForm() {
             <img src="/icons/icon-192.png" alt="" />
           </div>
           <div>
-            <h1 className="login-brand__title">Umar Distribution</h1>
+            <h1 className="login-brand__title">Apex Codester</h1>
             <p className="login-brand__subtitle">{subtitle}</p>
           </div>
         </div>

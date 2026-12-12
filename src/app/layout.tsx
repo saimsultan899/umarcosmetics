@@ -3,10 +3,10 @@ import { AppUpdateBanner } from "@/components/offline/update-banner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Umar Distribution Software",
+  title: "Apex Codester",
   description:
     "Multi-company distribution, accounts & inventory system for Pakistan market",
-  applicationName: "Umar Distribution Software",
+  applicationName: "Apex Codester",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [{ url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" }],
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Umar Dist",
+    title: "Apex",
   },
 };
 

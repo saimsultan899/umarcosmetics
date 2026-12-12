@@ -522,7 +522,7 @@ export function PrintDocument({
 
                   <p className="cdoc-foot">
                     {footerNote ||
-                      "This is a computer-generated document · Umar Distribution Software"}
+                      "This is a computer-generated document · Apex Codester"}
                   </p>
                 </>
               ) : null}

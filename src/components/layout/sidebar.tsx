@@ -427,7 +427,7 @@ export function Sidebar({
         {!iconMode ? (
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-[var(--ink)]">
-              Umar Distribution
+              Apex Codester
             </p>
             <p className="truncate text-[11px] text-[var(--muted)]">
               {companyName || "Select a company"}

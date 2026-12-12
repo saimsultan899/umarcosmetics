@@ -1,6 +1,6 @@
 {
   "appId": "com.apexcodester.app",
-  "productName": "Apex Codester Distribution Software",
+  "productName": "Apex Codester",
   "npmRebuild": false,
   "nodeGypRebuild": false,
   "electronFuses": {
@@ -86,7 +86,7 @@
     "installerHeaderIcon": "electron/assets/icon.ico",
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "Apex Codester Distribution"
+    "shortcutName": "Apex Codester"
   },
   "mac": {
     "category": "public.app-category.business",

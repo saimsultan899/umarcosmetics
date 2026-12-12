@@ -132,7 +132,7 @@ export function PageHeading({
     <div className="page-header flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--brand)]">
-          Umar Distribution
+          Apex Codester
         </p>
         <h1 className="mt-1 text-2xl font-semibold text-[var(--ink)] sm:text-3xl">
           {title}
