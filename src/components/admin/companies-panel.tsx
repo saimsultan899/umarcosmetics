@@ -1,12 +1,14 @@
 "use client";
 
 import { CompanyAdminForm } from "@/components/admin/company-admin-form";
+import { ImportCompaniesDialog } from "@/components/import/import-companies-dialog";
 import { Button } from "@/components/ui/button";
 import { CreateDialogButton } from "@/components/ui/create-dialog";
 import { DetailField, RowActions } from "@/components/ui/row-actions";
 import { writeDeviceCompanyCookie } from "@/lib/device-company";
 import { createClient } from "@/lib/supabase/client";
 import type { Company, Organization } from "@/lib/types/database";
+import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -64,15 +66,28 @@ export function CompaniesPanel({
             companies (blocked if they have invoices).
           </p>
         </div>
-        <CreateDialogButton
-          label="New company"
-          title="New company"
-          description="Creates company and default warehouse — attach a client from Clients or New client setup"
-          disabled={!organizations.length}
-          disabledHint="Create an organization first"
-        >
-          <CompanyAdminForm organizations={organizations} />
-        </CreateDialogButton>
+        <div className="flex flex-wrap gap-2">
+          <CreateDialogButton
+            label="Import companies"
+            title="Import companies from file"
+            description="Upload CSV or Excel file to create multiple companies at once"
+            disabled={!organizations.length}
+            disabledHint="Create an organization first"
+            variant="secondary"
+            icon={Upload}
+          >
+            <ImportCompaniesDialog organizations={organizations} />
+          </CreateDialogButton>
+          <CreateDialogButton
+            label="New company"
+            title="New company"
+            description="Creates company and default warehouse — attach a client from Clients or New client setup"
+            disabled={!organizations.length}
+            disabledHint="Create an organization first"
+          >
+            <CompanyAdminForm organizations={organizations} />
+          </CreateDialogButton>
+        </div>
       </div>
 
       <div className="table-shell">

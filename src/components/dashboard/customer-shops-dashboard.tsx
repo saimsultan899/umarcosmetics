@@ -1,5 +1,6 @@
 "use client";
 
+import { ImportCustomersDialog } from "@/components/import/import-customers-dialog";
 import { PartyForm } from "@/components/forms/party-form";
 import { TableScroll } from "@/components/tables/table-scroll";
 import { TablePagination } from "@/components/tables/table-pagination";
@@ -18,6 +19,7 @@ import { putCachedRow } from "@/lib/offline/local-db";
 import { hasLocalSqlite, localUpsertMaster } from "@/lib/offline/sqlite-client";
 import type { Company, Party } from "@/lib/types/database";
 import { formatPkr } from "@/lib/utils";
+import { Upload } from "lucide-react";
 
 export function CustomerShopsDashboard({
   company,
@@ -82,22 +84,37 @@ export function CustomerShopsDashboard({
         description={`${company.name}. Every shop is loaded from this company. Edit a shop, or mark it inactive so it stays on old bills and drops off new ones.`}
         actions={
           canEdit ? (
-            <CreateDialogButton
-              label="Add customer"
-              title="Add customer"
-              description="Create a shop for this company"
-              size="lg"
-            >
-              <PartyForm
-                companyId={company.id}
-                organizationId={company.organization_id}
-                cityOptions={data?.cityOptions || []}
-                sectorOptions={data?.sectorOptions || []}
-                defaultSubtype="customer"
-                defaultPartyType="PARTY"
-                onDone={refetch}
-              />
-            </CreateDialogButton>
+            <div className="flex gap-2">
+              <CreateDialogButton
+                label="Import from file"
+                title="Import customers from file"
+                description="Upload CSV or Excel file to create multiple customers at once"
+                size="lg"
+                icon={Upload}
+              >
+                <ImportCustomersDialog
+                  companyId={company.id}
+                  organizationId={company.organization_id}
+                  onDone={refetch}
+                />
+              </CreateDialogButton>
+              <CreateDialogButton
+                label="Add customer"
+                title="Add customer"
+                description="Create a shop for this company"
+                size="lg"
+              >
+                <PartyForm
+                  companyId={company.id}
+                  organizationId={company.organization_id}
+                  cityOptions={data?.cityOptions || []}
+                  sectorOptions={data?.sectorOptions || []}
+                  defaultSubtype="customer"
+                  defaultPartyType="PARTY"
+                  onDone={refetch}
+                />
+              </CreateDialogButton>
+            </div>
           ) : null
         }
       />

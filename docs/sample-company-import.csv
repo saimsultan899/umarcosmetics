@@ -1,0 +1,6 @@
+name,code,city,address,phone,ntn,defaultWarehouse
+Umar Cosmetic,UMAR,Layyah,"Lalli Lale Road, Layyah",0300-1234567,1234567-8,MAIN
+Ishaq Limited,ISHAQ,Karachi,"123 Business Avenue, Block 5",0321-9876543,9876543-2,WAREHOUSE1
+City Beauty Shop,BEAUTY,Lahore,"456 Mall Road, Gulberg",0333-5555555,,MAIN
+Modern Traders,MODERN,Faisalabad,"789 Textile Market",0345-1112222,2223334-5,WAREHOUSE_A
+Elite Distribution,ELITE,Multan,"321 Business Center",0300-9998888,8887776-6,MAIN

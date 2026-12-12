@@ -93,8 +93,8 @@ const SLIP_CSS = `
     font-weight: 700;
     color: #000;
   }
-  .th-table th:first-child, .th-table td:first-child { width: 46%; text-align: left; }
-  .th-table .num { width: 18%; text-align: right; white-space: nowrap; }
+  .th-table th:first-child, .th-table td:first-child { width: 40%; text-align: left; }
+  .th-table .num { width: 20%; text-align: right; white-space: nowrap; }
   .th-row {
     display: flex;
     justify-content: space-between;

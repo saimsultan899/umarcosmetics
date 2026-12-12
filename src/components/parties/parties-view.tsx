@@ -1,5 +1,6 @@
 "use client";
 
+import { ImportCustomersDialog } from "@/components/import/import-customers-dialog";
 import { LocationListsManager } from "@/components/forms/location-lists-manager";
 import { PartyForm } from "@/components/forms/party-form";
 import { ArrangeShopsButton } from "@/components/parties/arrange-shops-dialog";
@@ -12,6 +13,7 @@ import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { usePartiesList } from "@/hooks/use-parties-list";
 import type { PartyListResult } from "@/lib/queries/parties";
 import type { Company, PartySubtype, PartyType } from "@/lib/types/database";
+import { Upload } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 
@@ -75,6 +77,7 @@ export function PartiesView({
   initialOffline = false,
   canEdit = false,
   canInactivate = false,
+  canImport = false,
   canDelete = false,
 }: {
   company: Company;
@@ -82,6 +85,7 @@ export function PartiesView({
   initialOffline?: boolean;
   canEdit?: boolean;
   canInactivate?: boolean;
+  canImport?: boolean;
   canDelete?: boolean;
 }) {
   const searchParams = useSearchParams();
@@ -155,6 +159,21 @@ export function PartiesView({
                   organizationId={company.organization_id}
                   cityOptions={currentData.cityOptions}
                   sectorOptions={currentData.sectorOptions}
+                />
+              </CreateDialogButton>
+            ) : null}
+            {canEdit && type === "customer" && canImport ? (
+              <CreateDialogButton
+                label="Import from file"
+                title="Import customers from file"
+                description="Upload CSV or Excel file to create multiple customers at once"
+                size="lg"
+                icon={Upload}
+              >
+                <ImportCustomersDialog
+                  companyId={company.id}
+                  organizationId={company.organization_id}
+                  onDone={refetch}
                 />
               </CreateDialogButton>
             ) : null}

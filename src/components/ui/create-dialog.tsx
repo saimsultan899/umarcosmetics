@@ -41,8 +41,8 @@ export function CreateDialogButton({
   disabled?: boolean;
   disabledHint?: string;
   size?: "sm" | "md" | "lg" | "xl" | "2xl" | "full";
-  variant?: "accent" | "secondary";
-  icon?: boolean;
+  variant?: "primary" | "secondary" | "accent" | "ghost" | "danger";
+  icon?: boolean | React.ComponentType<{ className?: string }>;
   createKey?: string;
 }) {
   const router = useRouter();
@@ -79,6 +79,8 @@ export function CreateDialogButton({
               ? "max-w-md w-full"
               : "max-w-[94vw] sm:max-w-2xl w-full";
 
+  const IconComponent = typeof icon === "boolean" ? (icon ? Plus : null) : icon;
+
   return (
     <>
       <Button
@@ -89,7 +91,7 @@ export function CreateDialogButton({
         onClick={() => setOpen(true)}
         title={disabled ? disabledHint : undefined}
       >
-        {icon ? <Plus className="h-4 w-4" /> : null}
+        {IconComponent ? <IconComponent className="h-4 w-4" /> : null}
         {label}
       </Button>
 

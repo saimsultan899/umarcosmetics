@@ -40,6 +40,7 @@ export default async function PartiesPage({
         initialOffline={offline}
         canEdit={permissions.includes("edit_customers")}
         canInactivate={permissions.includes("inactivate_records")}
+        canImport={permissions.includes("bulk_import")}
         canDelete={
           membership?.role === "org_admin" ||
           Boolean(profile?.is_super_admin)

@@ -1,13 +1,18 @@
 import { WarehousesView } from "@/components/warehouses/warehouses-view";
 import type { WarehouseListStats } from "@/components/tables/warehouses-list";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { effectivePermissions } from "@/lib/access/permissions";
 import { requireCompanyContext } from "@/lib/auth";
 import type { Warehouse } from "@/lib/types/database";
 import { Suspense } from "react";
 
 export default async function WarehousesPage() {
   const ctx = await requireCompanyContext();
-  const { supabase, company, offline } = ctx;
+  const { supabase, company, offline, membership, profile } = ctx;
+  const permissions = effectivePermissions(
+    membership,
+    Boolean(profile?.is_super_admin),
+  );
 
   let initialWarehouses: Warehouse[] = [];
   let initialStats: Record<string, WarehouseListStats> = {};
@@ -115,6 +120,7 @@ export default async function WarehousesPage() {
         initialWarehouses={initialWarehouses}
         initialStats={initialStats}
         initialOffline={offline}
+        canImport={permissions.includes("bulk_import")}
       />
     </Suspense>
   );

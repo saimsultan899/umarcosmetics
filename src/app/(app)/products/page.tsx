@@ -57,6 +57,7 @@ export default async function ProductsPage({
           membership?.role === "org_admin" ||
           Boolean(profile?.is_super_admin)
         }
+        canImport={permissions.includes("bulk_import")}
         pesticideEnabled={pesticideEnabled}
       />
     </Suspense>

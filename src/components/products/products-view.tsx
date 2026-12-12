@@ -1,6 +1,7 @@
 "use client";
 
 import { ProductForm } from "@/components/forms/product-form";
+import { ImportProductsDialog } from "@/components/import/import-products-dialog";
 import { ShareProductListButton } from "@/components/products/share-product-list-dialog";
 import { ProductsTable } from "@/components/tables/products-table";
 import {
@@ -11,7 +12,7 @@ import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { useProductsList } from "@/hooks/use-products-list";
 import type { ProductListResult } from "@/lib/queries/products";
 import type { Company, Warehouse } from "@/lib/types/database";
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, Upload } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -23,6 +24,7 @@ export function ProductsView({
   canEdit = false,
   canInactivate = false,
   canDelete = false,
+  canImport = false,
   pesticideEnabled = false,
 }: {
   company: Company;
@@ -32,6 +34,7 @@ export function ProductsView({
   canEdit?: boolean;
   canInactivate?: boolean;
   canDelete?: boolean;
+  canImport?: boolean;
   pesticideEnabled?: boolean;
 }) {
   const searchParams = useSearchParams();
@@ -94,20 +97,39 @@ export function ProductsView({
               Expiry warehouse
             </Link>
             {canEdit ? (
-              <CreateDialogButton
-                label="Add product"
-                title="Add product"
-                description="Create a catalog item with rates and packing"
-                size="xl"
-              >
-                <ProductForm
-                  companyId={company.id}
-                  organizationId={company.organization_id}
-                  warehouses={warehouses}
-                  pesticideEnabled={pesticideEnabled}
-                  onDone={refetch}
-                />
-              </CreateDialogButton>
+              <>
+                {canImport ? (
+                  <CreateDialogButton
+                    label="Import products"
+                    title="Import products from file"
+                    description="Upload CSV or Excel file to create multiple products at once"
+                    variant="secondary"
+                    icon={Upload}
+                    size="xl"
+                  >
+                    <ImportProductsDialog
+                      companyId={company.id}
+                      organizationId={company.organization_id}
+                      warehouses={warehouses}
+                      onDone={refetch}
+                    />
+                  </CreateDialogButton>
+                ) : null}
+                <CreateDialogButton
+                  label="Add product"
+                  title="Add product"
+                  description="Create a catalog item with rates and packing"
+                  size="xl"
+                >
+                  <ProductForm
+                    companyId={company.id}
+                    organizationId={company.organization_id}
+                    warehouses={warehouses}
+                    pesticideEnabled={pesticideEnabled}
+                    onDone={refetch}
+                  />
+                </CreateDialogButton>
+              </>
             ) : null}
           </>
         }

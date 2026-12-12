@@ -2,6 +2,7 @@
 
 import { StatCard, StatsGrid } from "@/components/analytics/stat-card";
 import { WarehouseForm } from "@/components/forms/warehouse-form";
+import { ImportWarehousesDialog } from "@/components/import/import-warehouses-dialog";
 import {
   WarehousesList,
   type WarehouseListStats,
@@ -21,6 +22,7 @@ import {
   CheckCircle2,
   Package,
   Search,
+  Upload,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -30,11 +32,13 @@ export function WarehousesView({
   initialWarehouses = [],
   initialStats = {},
   initialOffline = false,
+  canImport = false,
 }: {
   company: Company;
   initialWarehouses?: Warehouse[];
   initialStats?: Record<string, WarehouseListStats>;
   initialOffline?: boolean;
+  canImport?: boolean;
 }) {
   const {
     warehouses,
@@ -86,6 +90,21 @@ export function WarehousesView({
                 Stock transfer
               </Button>
             </Link>
+            {canImport ? (
+              <CreateDialogButton
+                label="Import companies"
+                title="Import companies from file"
+                description="Upload CSV or Excel file to create multiple warehouses at once"
+                variant="secondary"
+                icon={Upload}
+              >
+                <ImportWarehousesDialog
+                  companyId={company.id}
+                  organizationId={company.organization_id}
+                  onDone={refetch}
+                />
+              </CreateDialogButton>
+            ) : null}
             <CreateDialogButton
               label="Add company"
               title="Add company"

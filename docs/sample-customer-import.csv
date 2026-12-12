@@ -1,0 +1,6 @@
+name,code,city,sector,phone,mobile,address,contactPerson,openingBalance,creditLimit
+ABC Store,CUST001,Karachi,Saddar,021-1234567,0300-1234567,Shop #12 Main Market,Ahmed Ali,0,50000
+XYZ Traders,CUST002,Lahore,Gulberg,042-9876543,0301-9876543,Plaza 5 Commercial Area,Hassan Khan,5000,100000
+City Mart,CUST003,Islamabad,F-7,051-2345678,0302-2345678,Shop 23 F-7 Markaz,Bilal Ahmed,0,75000
+Super Store,CUST004,Karachi,Clifton,021-3456789,0303-3456789,Main Clifton Road,Kamran Khan,2000,60000
+Prime Shop,CUST005,Lahore,Model Town,042-4567890,0304-4567890,Block A Main Market,Usman Ali,0,80000

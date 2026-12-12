@@ -1,0 +1,11 @@
+code,name,manufacturer,category,barcode,purchaseRate,retailRate,wholesaleRate,saleRate,packing,reorderLevel,openingQty
+PROD001,Omega Snow Family,Omega,Cosmetics,1234567890123,100,150,120,130,24,10,100
+PROD002,Omega Cold Cream Large,Omega,Cosmetics,1234567890124,80,120,96,104,24,10,50
+PROD003,Avis Perfume Cologne Spray,Avis,Perfumes,1234567890125,200,300,240,260,12,5,75
+PROD004,Oxford Fairness Snow,Oxford,Cosmetics,1234567890126,90,135,108,117,24,10,120
+PROD005,Stillman's Fairness Cream,Stillman's,Beauty,1234567890127,150,225,180,195,12,8,80
+PROD006,Allen Parfum Spray,Allen,Perfumes,1234567890128,180,270,216,234,12,5,60
+PROD007,Medicam Toothpaste,Medicam,Dental,1234567890129,50,75,60,65,48,15,200
+PROD008,English Toothpaste,English,Dental,1234567890130,45,70,56,60,48,15,180
+PROD009,Kure Hand & Body Lotion,Kure,Cosmetics,1234567890131,120,180,144,156,24,8,90
+PROD010,Sukoon Eco Pack,Sukoon,Baby Care,1234567890132,30,45,36,39,100,20,150
