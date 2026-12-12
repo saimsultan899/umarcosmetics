@@ -539,7 +539,7 @@ export function SaleInvoicePrint({
                 ? `Prepared By : ${preparedByLabel}`
                 : "Prepared By : —"}
             </div>
-            <div className="th-credit-line">Developed by Umar Distributor</div>
+            <div className="th-credit-line">Developed by Apex Codester</div>
             <div className="th-credit-phones">0308-4882425, 03006031380</div>
           </div>
           {/* Exactly 2 line feeds before the cutter — not 4+. */}
@@ -768,7 +768,7 @@ export function SaleInvoicePrint({
                     </div>
                   ) : null}
                   <div className="si-developed">
-                    Developed by Umar Distributor (0308-4882425, 03006031380)
+                    Developed by Apex Codester (0308-4882425, 03006031380)
                   </div>
                 </div>
                 </div>

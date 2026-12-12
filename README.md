@@ -1,8 +1,8 @@
-# Umar Distribution Software
+# Apex Codester Distribution Software
 
 Modern multi-company distribution ERP for the Pakistan market (replacement for the legacy Accounts & Inventory Management System).
 
-**Supabase project:** `Umar Distribution Software`  
+**Supabase project:** `Apex Codester Distribution Software`  
 **Org ref:** `cxuvawvbjxerhckgakga`  
 **Project ref:** `kbkgffdskjedtrpebcyk`  
 **URL:** https://kbkgffdskjedtrpebcyk.supabase.co
@@ -80,8 +80,8 @@ Open http://localhost:3000
    Turn **off** “Confirm email” (for local/dev bootstrap).
 2. Open http://localhost:3000/setup
 3. Create Super Admin → seeds:
-   - Organization: **Umar Group**
-   - Companies: **Umar Cosmetic**, **Ishaq Limited**
+   - Organization: **Apex Group**
+   - Companies: **Apex Cosmetic**, **Apex Limited**
    - Default warehouses per company
 4. Login → choose company → dashboard
 

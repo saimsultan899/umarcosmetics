@@ -1,6 +1,6 @@
 {
-  "appId": "com.umardistribution.app",
-  "productName": "Umar Distribution Software",
+  "appId": "com.apexcodester.app",
+  "productName": "Apex Codester Distribution Software",
   "npmRebuild": false,
   "nodeGypRebuild": false,
   "electronFuses": {
@@ -86,7 +86,7 @@
     "installerHeaderIcon": "electron/assets/icon.ico",
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "Umar Distribution"
+    "shortcutName": "Apex Codester Distribution"
   },
   "mac": {
     "category": "public.app-category.business",

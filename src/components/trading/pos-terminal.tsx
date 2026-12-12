@@ -1769,7 +1769,7 @@ export function PosTerminal({
                 ? `Prepared By : ${preparedByLabel}`
                 : "Prepared By : —"}
             </div>
-            <div className="th-credit-line">Developed by Umar Distributor</div>
+            <div className="th-credit-line">Developed by Apex Codester</div>
             <div className="th-credit-phones">0308-4882425, 03006031380</div>
           </div>
           <div className="th-cut-feed" aria-hidden="true" />
