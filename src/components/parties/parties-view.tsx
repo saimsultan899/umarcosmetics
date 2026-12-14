@@ -79,6 +79,7 @@ export function PartiesView({
   canInactivate = false,
   canImport = false,
   canDelete = false,
+  cropsEnabled = false,
 }: {
   company: Company;
   initialData?: PartyListResult | null;
@@ -87,6 +88,7 @@ export function PartiesView({
   canInactivate?: boolean;
   canImport?: boolean;
   canDelete?: boolean;
+  cropsEnabled?: boolean;
 }) {
   const searchParams = useSearchParams();
   const view = searchParams.get("view");
@@ -127,6 +129,7 @@ export function PartiesView({
     cityOptions: [],
     sectorOptions: [],
     headOptions: [],
+    cropOptions: [],
   };
 
   return (
@@ -191,6 +194,7 @@ export function PartiesView({
                   sectorOptions={currentData.sectorOptions}
                   defaultSubtype={meta.defaultSubtype}
                   defaultPartyType={meta.defaultPartyType}
+                  cropsEnabled={cropsEnabled}
                   onDone={refetch}
                 />
               </CreateDialogButton>
@@ -208,10 +212,12 @@ export function PartiesView({
         organizationId={company.organization_id}
         cityOptions={currentData.cityOptions}
         sectorOptions={currentData.sectorOptions}
+        cropOptions={currentData.cropOptions}
         initialType={type || undefined}
         canEdit={canEdit}
         canInactivate={canInactivate}
         canDelete={canDelete}
+        cropsEnabled={cropsEnabled}
         onChanged={refetch}
       />
     </div>

@@ -306,6 +306,12 @@ function navForPermissions(
         ...children.slice(1),
       ];
     }
+    if (item.label === "Reports" && pesticideEnabled && canReports) {
+      children = [
+        { label: "Agro analytics", href: "/reports/agro" },
+        ...children,
+      ];
+    }
     if (!children.length) return [];
     return [{ ...item, children }];
   });

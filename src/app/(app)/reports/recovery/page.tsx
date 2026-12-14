@@ -10,7 +10,7 @@ import { PrintButton } from "@/components/ui/print-button";
 import { Select } from "@/components/ui/select";
 import { RecoveryForm } from "@/components/vouchers/recovery-form";
 import { lastNDates, sumByDay } from "@/lib/analytics/aggregate";
-import { requireCompanyContext } from "@/lib/auth";
+import { hasCustomerCropsAccess, requireCompanyContext } from "@/lib/auth";
 import { parseReportList } from "@/lib/reports/filter-params";
 import { buildRecoverySheet, parseScopeToken } from "@/lib/reports/recovery-data";
 import { LIST_STATS_COOKIE, rememberStats } from "@/lib/list-stats-revision";
@@ -19,7 +19,9 @@ import { fetchCompanySalesmen } from "@/lib/queries/salesmen";
 import type { Party } from "@/lib/types/database";
 import { cookies } from "next/headers";
 import { localDateIso, monthStartLocal } from "@/lib/dates";
-import { Layers, Store, Wallet } from "lucide-react";
+import { formatPkr } from "@/lib/utils";
+import { Layers, Sprout, Store, Wallet } from "lucide-react";
+import Link from "next/link";
 
 function today() {
   return localDateIso();
@@ -50,6 +52,8 @@ export default async function RecoverySheetPage({
     from?: string;
     to?: string;
     sector?: string;
+    crop?: string;
+    season?: string;
     scope?: string;
     party?: string;
     include?: string;
@@ -57,7 +61,8 @@ export default async function RecoverySheetPage({
 }) {
   const sp = await searchParams;
   const ctx = await requireCompanyContext();
-  const { company, offline } = ctx;
+  const { company, offline, profile, user } = ctx;
+  const cropsEnabled = hasCustomerCropsAccess(profile, user);
   // Normalize if the user typed To before From (or browser swapped them).
   let from = sp.from || monthStart();
   let to = sp.to || today();
@@ -84,6 +89,8 @@ export default async function RecoverySheetPage({
   const { supabase } = ctx;
   const sectors = parseReportList(sp.sector);
   const partyIds = parseReportList(sp.party);
+  const selectedCrops = cropsEnabled ? parseReportList(sp.crop) : [];
+  const selectedSeason = cropsEnabled ? (sp.season || "").trim() : "";
   const scopeToken = sp.scope || "all";
   const { scope, brand, warehouseId } = parseScopeToken(scopeToken);
   const include =
@@ -105,6 +112,8 @@ export default async function RecoverySheetPage({
         from,
         to,
         sectors,
+        crops: selectedCrops,
+        season: selectedSeason,
         scope,
         brand,
         warehouseId,
@@ -114,8 +123,6 @@ export default async function RecoverySheetPage({
       rememberStats(`recovery-parties:${company.id}:${statsRevision}`, () =>
         fetchAllActiveParties(supabase, company.id, {
           subtypes: ["customer", "both"],
-          columns:
-            "id, party_code, name_en, city, route, party_subtype, is_active, sort_order",
         }),
       ).catch(() => [] as Party[]),
       supabase
@@ -288,6 +295,34 @@ export default async function RecoverySheetPage({
           allLabel="All customers"
           options={partyOptions}
         />
+        {cropsEnabled ? (
+          <>
+            <FilterMultiSelect
+              name="crop"
+              label="Crops"
+              value={sp.crop}
+              allLabel="All crops"
+              options={distinctSorted([
+                ...(sheet.cropOptions || []),
+                ...parties.flatMap((p) => p.crop_types || []),
+              ]).map((c) => ({ value: c, label: c }))}
+            />
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase text-[var(--muted)]">
+                Harvest season
+              </label>
+              <Select
+                name="season"
+                defaultValue={selectedSeason}
+                options={[
+                  { value: "", label: "All seasons" },
+                  { value: "Kharif", label: "Kharif (Oct – Dec)" },
+                  { value: "Rabi", label: "Rabi (Apr – May)" },
+                ]}
+              />
+            </div>
+          </>
+        ) : null}
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase text-[var(--muted)]">
             Scope (brand / company)
@@ -311,6 +346,83 @@ export default async function RecoverySheetPage({
         <ReportFilterActions submitLabel="Apply filters" />
       </UrlFilterForm>
 
+      {cropsEnabled &&
+      sheet.cropDueSummary &&
+      sheet.cropDueSummary.length > 0 ? (
+        <div className="panel no-print space-y-2.5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sprout className="h-4 w-4 text-emerald-700" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink)]">
+                Receivables by Crop (Click to filter)
+              </span>
+            </div>
+            {selectedCrops.length > 0 ? (
+              <Link
+                href={`/reports/recovery?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${
+                  sp.sector ? `&sector=${encodeURIComponent(sp.sector)}` : ""
+                }${sp.include ? `&include=${encodeURIComponent(sp.include)}` : ""}`}
+                className="text-xs font-semibold text-[var(--brand)] hover:underline"
+              >
+                Clear crop filter
+              </Link>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {sheet.cropDueSummary.map((item) => {
+              const active = selectedCrops.some(
+                (c) => c.toLowerCase() === item.crop.toLowerCase(),
+              );
+              const nextCrops = active
+                ? selectedCrops.filter(
+                    (c) => c.toLowerCase() !== item.crop.toLowerCase(),
+                  )
+                : [...selectedCrops, item.crop];
+              const qs = new URLSearchParams();
+              qs.set("from", from);
+              qs.set("to", to);
+              if (sp.sector) qs.set("sector", sp.sector);
+              if (sp.party) qs.set("party", sp.party);
+              if (sp.scope) qs.set("scope", sp.scope);
+              if (sp.include) qs.set("include", sp.include);
+              if (selectedSeason) qs.set("season", selectedSeason);
+              if (nextCrops.length) qs.set("crop", nextCrops.join(","));
+              return (
+                <Link
+                  key={item.crop}
+                  href={`/reports/recovery?${qs.toString()}`}
+                  className={
+                    active
+                      ? "inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-emerald-700 px-3 py-1.5 text-xs font-semibold !text-white shadow-sm"
+                      : "inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-1.5 text-xs font-medium text-emerald-950 hover:border-emerald-500 hover:bg-emerald-100/70"
+                  }
+                >
+                  <span>{item.crop}</span>
+                  <span
+                    className={
+                      active
+                        ? "rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] tabular-nums"
+                        : "rounded-full bg-white px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-rose-700 ring-1 ring-emerald-200"
+                    }
+                  >
+                    {formatPkr(item.dueTotal)}
+                  </span>
+                  <span
+                    className={
+                      active
+                        ? "text-[10px] text-emerald-100"
+                        : "text-[10px] text-[var(--muted)]"
+                    }
+                  >
+                    ({item.shopCount})
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
       <RecoverySheet
         companyName={company.name}
         from={from}
@@ -321,6 +433,7 @@ export default async function RecoverySheetPage({
         grand={sheet.grand}
         canEdit
         companyId={company.id}
+        cropsEnabled={cropsEnabled}
       />
     </div>
   );

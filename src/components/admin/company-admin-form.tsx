@@ -33,6 +33,9 @@ export function CompanyAdminForm({
   const [phone, setPhone] = useState(initial?.phone || "");
   const [ntn, setNtn] = useState(initial?.ntn || "");
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+  const [importEnabled, setImportEnabled] = useState(
+    Boolean(initial?.import_enabled),
+  );
   const [warehouse, setWarehouse] = useState("MAIN");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +78,19 @@ export function CompanyAdminForm({
           return;
         }
       }
+      if (importEnabled !== Boolean(initial.import_enabled)) {
+        const impRes = await fetch(`/api/super-admin/companies/${initial.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ importEnabled }),
+        });
+        const impData = await impRes.json().catch(() => ({}));
+        if (!impRes.ok) {
+          setLoading(false);
+          setError(impData.error || "Failed to update Bulk Import setting");
+          return;
+        }
+      }
       setLoading(false);
     } else {
       if (!organizationId) {
@@ -82,22 +98,42 @@ export function CompanyAdminForm({
         setError("Select an organization first.");
         return;
       }
-      const { error: rpcError } = await supabase.rpc("admin_create_company", {
-        p_organization_id: organizationId,
-        p_name: name.trim(),
-        p_code: code.trim() || null,
-        p_address: address.trim() || null,
-        p_city: city.trim() || null,
-        p_phone: phone.trim() || null,
-        p_ntn: ntn.trim() || null,
-        p_default_warehouse: warehouse.trim() || "MAIN",
-        p_attach_caller: false,
-      });
-      setLoading(false);
+      const { data: createdId, error: rpcError } = await supabase.rpc(
+        "admin_create_company",
+        {
+          p_organization_id: organizationId,
+          p_name: name.trim(),
+          p_code: code.trim() || null,
+          p_address: address.trim() || null,
+          p_city: city.trim() || null,
+          p_phone: phone.trim() || null,
+          p_ntn: ntn.trim() || null,
+          p_default_warehouse: warehouse.trim() || "MAIN",
+          p_attach_caller: false,
+        },
+      );
       if (rpcError) {
+        setLoading(false);
         setError(rpcError.message);
         return;
       }
+      if (importEnabled && createdId) {
+        const impRes = await fetch(
+          `/api/super-admin/companies/${String(createdId)}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ importEnabled: true }),
+          },
+        );
+        const impData = await impRes.json().catch(() => ({}));
+        if (!impRes.ok) {
+          setLoading(false);
+          setError(impData.error || "Company created, but failed to enable Bulk Import");
+          return;
+        }
+      }
+      setLoading(false);
     }
 
     onDone?.();
@@ -182,6 +218,24 @@ export function CompanyAdminForm({
           </div>
         )}
       </div>
+      <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+          checked={importEnabled}
+          onChange={(e) => setImportEnabled(e.target.checked)}
+        />
+        <div>
+          <p className="font-medium text-[var(--ink)]">
+            Enable Bulk Import for this company
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            Allows authorized editors in this company to bulk-import Products,
+            Customers, and Stock Companies from CSV/Excel files.
+          </p>
+        </div>
+      </label>
+
       {!initial ? (
         <p className="text-xs text-[var(--muted)]">
           Creates the company and default warehouse. Attach a client login from

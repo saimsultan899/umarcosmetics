@@ -41,11 +41,6 @@ export const PERMISSIONS = [
     label: "Manage users",
     hint: "Change roles and permissions",
   },
-  {
-    key: "bulk_import",
-    label: "Bulk import from files",
-    hint: "Import products, customers, and warehouses from CSV/Excel",
-  },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];

@@ -127,9 +127,10 @@ export function ItemGrid({
   onSelectProduct: (p: Product) => void;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(100);
   const dropdownListRef = useRef<HTMLDivElement>(null);
   const hasSearch = searchQuery.trim().length > 0;
-  const dropdownResults = hasSearch ? products.slice(0, 10) : [];
+  const dropdownResults = hasSearch ? products.slice(0, 15) : [];
   const clampedIndex =
     dropdownResults.length > 0
       ? Math.min(activeIndex, dropdownResults.length - 1)
@@ -329,6 +330,15 @@ export function ItemGrid({
                 {cat === "ALL" ? "All Items" : cat}
               </button>
             ))}
+            {products.length > visibleCount ? (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 200)}
+                className="w-full bg-slate-50 px-3 py-2.5 text-xs font-semibold text-[var(--brand)] hover:bg-slate-100"
+              >
+                Show more ({products.length - visibleCount} remaining)
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -337,7 +347,7 @@ export function ItemGrid({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {products.length ? (
           <div className="divide-y divide-slate-100">
-            {products.map((item) => (
+            {products.slice(0, visibleCount).map((item) => (
               <ItemCard
                 key={item.product.id}
                 product={item.product}
@@ -348,6 +358,15 @@ export function ItemGrid({
                 matchedIngredient={item.matchedIngredient}
               />
             ))}
+            {products.length > visibleCount ? (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 200)}
+                className="w-full bg-slate-50 px-3 py-2.5 text-xs font-semibold text-[var(--brand)] hover:bg-slate-100"
+              >
+                Show more ({products.length - visibleCount} remaining)
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="flex h-full min-h-[200px] items-center justify-center text-sm text-slate-500">

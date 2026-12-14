@@ -35,6 +35,8 @@ export async function POST(request: Request) {
       role?: string;
       posEnabled?: boolean;
       pesticideEnabled?: boolean;
+      customerCropsEnabled?: boolean;
+      importEnabled?: boolean;
     };
 
     const created = await createClientUser({
@@ -47,6 +49,11 @@ export async function POST(request: Request) {
       role: (body.role as "org_admin") || "org_admin",
       posEnabled: Boolean(body.posEnabled),
       pesticideEnabled: Boolean(body.pesticideEnabled),
+      customerCropsEnabled:
+        typeof body.customerCropsEnabled === "boolean"
+          ? body.customerCropsEnabled
+          : Boolean(body.pesticideEnabled),
+      importEnabled: Boolean(body.importEnabled),
     });
 
     return NextResponse.json({ client: created });

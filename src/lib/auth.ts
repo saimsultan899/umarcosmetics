@@ -48,6 +48,10 @@ function userFromShell(shell: OfflineShellSnapshot): VerifiedAuthUser {
     sessionId: null,
     posEnabled: Boolean(shell.posEnabled),
     pesticideEnabled: Boolean(shell.pesticideEnabled),
+    customerCropsEnabled: Boolean(
+      shell.customerCropsEnabled ?? shell.pesticideEnabled,
+    ),
+    importEnabled: Boolean(shell.importEnabled),
   };
 }
 
@@ -59,6 +63,10 @@ function profileFromShell(shell: OfflineShellSnapshot): Profile {
     is_super_admin: shell.isSuperAdmin,
     pos_enabled: Boolean(shell.posEnabled),
     pesticide_enabled: Boolean(shell.pesticideEnabled),
+    customer_crops_enabled: Boolean(
+      shell.customerCropsEnabled ?? shell.pesticideEnabled,
+    ),
+    import_enabled: Boolean(shell.importEnabled),
   } as Profile;
 }
 
@@ -82,6 +90,46 @@ export function hasPesticideAccess(
     return profile.pesticide_enabled;
   }
   return Boolean(user?.pesticideEnabled);
+}
+
+/**
+ * Whether Customer Crops & Crop Receivables filtering is enabled by Super Admin.
+ * Controlled via Super Admin's dedicated Customer Crops toggle (or Pesticide toggle if column not yet migrated).
+ */
+export function hasCustomerCropsAccess(
+  profile?: {
+    is_super_admin?: boolean;
+    customer_crops_enabled?: boolean;
+    pesticide_enabled?: boolean;
+  } | null,
+  user?: { customerCropsEnabled?: boolean; pesticideEnabled?: boolean } | null,
+): boolean {
+  if (profile?.is_super_admin) return false;
+  if (typeof profile?.customer_crops_enabled === "boolean") {
+    return profile.customer_crops_enabled;
+  }
+  if (typeof user?.customerCropsEnabled === "boolean") {
+    return user.customerCropsEnabled;
+  }
+  return hasPesticideAccess(profile, user);
+}
+
+/**
+ * Whether bulk CSV/Excel import (Products, Customers, Companies) is authorized
+ * by Super Admin for this user OR for this company.
+ */
+export function hasImportAccess(
+  profile?: { is_super_admin?: boolean; import_enabled?: boolean } | null,
+  user?: { importEnabled?: boolean } | null,
+  company?: { import_enabled?: boolean } | null,
+): boolean {
+  if (profile?.is_super_admin) return true;
+  const userAllowed =
+    typeof profile?.import_enabled === "boolean"
+      ? profile.import_enabled
+      : Boolean(user?.importEnabled);
+  const companyAllowed = Boolean(company?.import_enabled);
+  return userAllowed || companyAllowed;
 }
 
 function membershipsFromShell(shell: OfflineShellSnapshot): CompanyMember[] {

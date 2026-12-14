@@ -34,6 +34,8 @@ export function ClientForm({
   });
   const [posEnabled, setPosEnabled] = useState(false);
   const [pesticideEnabled, setPesticideEnabled] = useState(false);
+  const [customerCropsEnabled, setCustomerCropsEnabled] = useState(false);
+  const [importEnabled, setImportEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdCreds, setCreatedCreds] = useState<{
@@ -75,6 +77,8 @@ export function ClientForm({
           role: "org_admin",
           posEnabled,
           pesticideEnabled,
+          customerCropsEnabled,
+          importEnabled,
         }),
       });
       const data = await res.json();
@@ -237,7 +241,11 @@ export function ClientForm({
           type="checkbox"
           className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
           checked={pesticideEnabled}
-          onChange={(e) => setPesticideEnabled(e.target.checked)}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setPesticideEnabled(next);
+            if (next) setCustomerCropsEnabled(true);
+          }}
         />
         <div>
           <p className="font-medium text-[var(--ink)]">
@@ -246,6 +254,42 @@ export function ClientForm({
           <p className="text-xs text-[var(--muted)]">
             Enables Ingredients master, multi-ingredient &amp; crop type fields
             on products, and ingredient search in sales.
+          </p>
+        </div>
+      </label>
+
+      <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+          checked={customerCropsEnabled}
+          onChange={(e) => setCustomerCropsEnabled(e.target.checked)}
+        />
+        <div>
+          <p className="font-medium text-[var(--ink)]">
+            Enable Customer Crops &amp; Crop Receivables
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            Multi-crop, harvest season &amp; acreage on Customers, plus Crop
+            filters, search, and crop-wise due totals in Customer Receivables.
+          </p>
+        </div>
+      </label>
+
+      <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+          checked={importEnabled}
+          onChange={(e) => setImportEnabled(e.target.checked)}
+        />
+        <div>
+          <p className="font-medium text-[var(--ink)]">
+            Enable Bulk Import (Products, Customers &amp; Companies)
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            Allows this user to upload CSV/Excel files to bulk-import Products,
+            Customers, and Stock Companies. Hidden by default.
           </p>
         </div>
       </label>

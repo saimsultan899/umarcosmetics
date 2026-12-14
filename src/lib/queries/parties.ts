@@ -47,6 +47,7 @@ export type PartyListResult = {
   cityOptions: string[];
   sectorOptions: string[];
   headOptions: string[];
+  cropOptions?: string[];
 };
 
 /** Load every active party (past the default 1000-row API page). */
@@ -126,6 +127,8 @@ type PartyStatRow = {
   name_ur: string | null;
   mobile: string | null;
   phone: string | null;
+  crop_types?: string[] | null;
+  harvest_season?: string | null;
 };
 
 function matchesPartySearch(row: PartyStatRow, q: string) {
@@ -140,6 +143,8 @@ function matchesPartySearch(row: PartyStatRow, q: string) {
     row.head,
     row.mobile,
     row.phone,
+    row.harvest_season,
+    ...(row.crop_types || []),
   ].some((value) => (value || "").toLowerCase().includes(needle));
 }
 
@@ -216,7 +221,7 @@ export async function fetchPartiesForExport(
 
 type PartyListExtras = Pick<
   PartyListResult,
-  "stats" | "cityOptions" | "sectorOptions" | "headOptions"
+  "stats" | "cityOptions" | "sectorOptions" | "headOptions" | "cropOptions"
 >;
 
 /** Charts and filter lists. Not tied to the current page of rows. */
@@ -233,7 +238,7 @@ async function loadPartyListExtras(
       supabase
         .from("parties")
         .select(
-          "party_type, party_subtype, credit_limit, city, route, head, party_code, name_en, name_ur, mobile, phone",
+          "party_type, party_subtype, credit_limit, city, route, head, party_code, name_en, name_ur, mobile, phone, crop_types, harvest_season",
         )
         .eq("company_id", companyId)
         .order("party_code", { ascending: true })
@@ -323,6 +328,11 @@ async function loadPartyListExtras(
         .map((r) => r.name),
     ]),
     headOptions: [],
+    cropOptions: distinctSorted(
+      activeRows
+        .filter((row) => matchesPartyView(row, view) && matchesSubtype(row, subtype))
+        .flatMap((r) => r.crop_types || []),
+    ),
   };
 }
 
@@ -357,6 +367,8 @@ export async function fetchPartyList(
     city: location.city || "",
     sector: location.sector || "",
     head: location.head || "",
+    crop: location.crop || "",
+    season: location.season || "",
   });
 
   const [{ data, count, error }, extras] = await Promise.all([
@@ -379,5 +391,6 @@ export async function fetchPartyList(
     cityOptions: extras.cityOptions,
     sectorOptions: extras.sectorOptions,
     headOptions: extras.headOptions,
+    cropOptions: extras.cropOptions || [],
   };
 }

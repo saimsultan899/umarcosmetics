@@ -50,6 +50,10 @@ export type RecoverySheetRow = {
   /** Id of that recovery — used for view/edit/delete on the sheet. */
   last_received_id: string | null;
   last_received_date: string | null;
+  /** Customer crops & seasonal agro credit metadata. */
+  crop_types?: string[] | null;
+  harvest_season?: string | null;
+  land_acres?: number | null;
 };
 
 export type RecoverySheetSection = {
@@ -70,6 +74,8 @@ export type RecoverySheetResult = {
   scopeLabel: string;
   brandOptions: string[];
   warehouseOptions: { id: string; name: string }[];
+  cropOptions?: string[];
+  cropDueSummary?: Array<{ crop: string; dueTotal: number; shopCount: number }>;
 };
 
 export type RecoverySheetInput = {
@@ -80,6 +86,10 @@ export type RecoverySheetInput = {
   sectors?: string[];
   /** Narrow to specific party ids. */
   partyIds?: string[];
+  /** Narrow to customers growing any of the selected crops. */
+  crops?: string[];
+  /** Narrow to customers matching harvest season (Rabi / Kharif / Both). */
+  season?: string;
   scope: RecoveryScope;
   /** manufacturer string when scope === "brand". */
   brand?: string;
@@ -129,6 +139,8 @@ export async function buildRecoverySheet(
     from,
     to,
     sectors = [],
+    crops = [],
+    season = "",
     scope,
     brand,
     warehouseId,
@@ -166,10 +178,13 @@ export async function buildRecoverySheet(
       route: string | null;
       head: string | null;
       sort_order: number | null;
+      crop_types?: string[] | null;
+      harvest_season?: string | null;
+      land_acres?: number | null;
     }>((from, to) => {
       let query = supabase
         .from("parties")
-        .select("id, party_code, name_en, city, route, head, sort_order")
+        .select("*")
         .eq("company_id", companyId)
         .eq("is_active", true)
         .in("party_subtype", ["customer", "both"]);
@@ -257,10 +272,52 @@ export async function buildRecoverySheet(
       last_received_amount: lastReceived?.amount ?? null,
       last_received_id: lastReceived?.id ?? null,
       last_received_date: lastReceived?.recovery_date ?? null,
+      crop_types: p.crop_types ?? null,
+      harvest_season: p.harvest_season ?? null,
+      land_acres: p.land_acres != null ? Number(p.land_acres) : null,
     };
   });
 
   if (activeSet) flat = flat.filter((r) => activeSet.has(r.party_id));
+
+  // Build crop options & crop-wise due summary BEFORE applying the crop filter
+  // so clickable crop summary chips always show all crops in the active scope/sector.
+  const cropOptions = distinctSorted(
+    flat.flatMap((r) => r.crop_types || []),
+  );
+  const cropMap = new Map<string, { crop: string; dueTotal: number; shopCount: number }>();
+  for (const r of flat) {
+    const due = r.balance > 0.005 ? r.balance : 0;
+    for (const rawCrop of r.crop_types || []) {
+      const c = (rawCrop || "").trim();
+      if (!c) continue;
+      const key = c.toLowerCase();
+      const prev = cropMap.get(key) || { crop: c, dueTotal: 0, shopCount: 0 };
+      prev.dueTotal += due;
+      prev.shopCount += 1;
+      cropMap.set(key, prev);
+    }
+  }
+  const cropDueSummary = [...cropMap.values()].sort(
+    (a, b) => b.dueTotal - a.dueTotal || b.shopCount - a.shopCount,
+  );
+
+  if (crops.length) {
+    const wanted = new Set(crops.map((c) => c.trim().toLowerCase()).filter(Boolean));
+    if (wanted.size) {
+      flat = flat.filter((r) =>
+        (r.crop_types || []).some((c) => wanted.has(String(c || "").trim().toLowerCase())),
+      );
+    }
+  }
+  if (season.trim()) {
+    const targetSeason = season.trim().toLowerCase();
+    flat = flat.filter((r) => {
+      const s = (r.harvest_season || "").trim().toLowerCase();
+      return s === targetSeason || s === "both";
+    });
+  }
+
   if (include === "dues") flat = flat.filter((r) => r.balance > 0.005);
   else if (include === "nonzero")
     flat = flat.filter((r) => Math.abs(r.balance) > 0.005);
@@ -310,6 +367,16 @@ export async function buildRecoverySheet(
   } else if (selectedParties.length > 1) {
     scopeParts.push(`Customers — ${selectedParties.length} selected`);
   }
+  if (crops.length) {
+    scopeParts.push(
+      crops.length === 1
+        ? `Crop — ${crops[0]}`
+        : `Crops — ${crops.join(", ")}`,
+    );
+  }
+  if (season.trim()) {
+    scopeParts.push(`Season — ${season.trim()}`);
+  }
   if (include === "nonzero") scopeParts.push("With ledger balance");
   else if (include === "dues") scopeParts.push("Due only");
   const scopeLabel = scopeParts.length ? scopeParts.join(" · ") : "All customers";
@@ -321,6 +388,8 @@ export async function buildRecoverySheet(
     scopeLabel,
     brandOptions,
     warehouseOptions,
+    cropOptions,
+    cropDueSummary,
   };
 }
 

@@ -98,6 +98,16 @@ export function ClientsPanel({
                             Agro
                           </span>
                         ) : null}
+                        {c.customer_crops_enabled && !c.pesticide_enabled ? (
+                          <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold uppercase text-amber-800">
+                            Crops
+                          </span>
+                        ) : null}
+                        {c.import_enabled ? (
+                          <span className="rounded-full bg-violet-50 px-2 py-1 text-xs font-semibold uppercase text-violet-700">
+                            Import
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     <td className="text-right">

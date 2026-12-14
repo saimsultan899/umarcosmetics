@@ -14,6 +14,8 @@ export type OfflineShellSnapshot = {
   isSuperAdmin: boolean;
   posEnabled?: boolean;
   pesticideEnabled?: boolean;
+  customerCropsEnabled?: boolean;
+  importEnabled?: boolean;
   company: {
     id: string;
     name: string;
@@ -22,6 +24,7 @@ export type OfflineShellSnapshot = {
     phone?: string | null;
     prepared_by?: string | null;
     sale_stock_policy?: "block" | "confirm" | null;
+    import_enabled?: boolean;
   } | null;
   memberships: Array<{
     company_id: string;
@@ -161,6 +164,7 @@ export function buildOfflineShellSnapshot(input: {
           sale_stock_policy: (companyRaw.sale_stock_policy === "block"
             ? "block"
             : "confirm") as "block" | "confirm",
+          import_enabled: Boolean(companyRaw.import_enabled),
         }
       : null;
 
@@ -203,6 +207,11 @@ export function buildOfflineShellSnapshot(input: {
     isSuperAdmin: Boolean(profile.is_super_admin),
     posEnabled: Boolean(profile.pos_enabled),
     pesticideEnabled: Boolean(profile.pesticide_enabled),
+    customerCropsEnabled:
+      typeof profile.customer_crops_enabled === "boolean"
+        ? profile.customer_crops_enabled
+        : Boolean(profile.pesticide_enabled),
+    importEnabled: Boolean(profile.import_enabled),
     company,
     memberships,
     savedAt: new Date().toISOString(),

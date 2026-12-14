@@ -18,8 +18,22 @@ import { offlineAwareSubmit, allocateNextPartyCode } from "@/lib/offline/offline
 import { createClient } from "@/lib/supabase/client";
 import type { Party, PartySubtype, PartyType, SaleChannel } from "@/lib/types/database";
 import { AMOUNT_PLACEHOLDER, AMOUNT_STEP } from "@/lib/utils";
+import { Sprout } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+
+const COMMON_CUSTOMER_CROPS = [
+  "Wheat",
+  "Cotton",
+  "Rice",
+  "Maize",
+  "Sugarcane",
+  "Potato",
+  "Vegetables",
+  "Fruits",
+  "Soybean",
+  "Oilseeds",
+];
 
 type PartyFormState = {
   party_code: string;
@@ -49,6 +63,7 @@ export function PartyForm({
   sectorOptions = [],
   defaultSubtype,
   defaultPartyType,
+  cropsEnabled = false,
 }: {
   companyId: string;
   organizationId: string;
@@ -60,6 +75,8 @@ export function PartyForm({
   defaultSubtype?: PartySubtype;
   /** Pre-select ledger type when adding from Chart of Accounts. */
   defaultPartyType?: PartyType;
+  /** Super Admin flag: show multi-crop, harvest season, and acreage on customer forms. */
+  cropsEnabled?: boolean;
 }) {
   const router = useRouter();
   const closeDialog = useCreateDialogClose();
@@ -67,6 +84,66 @@ export function PartyForm({
   const singleSubmit = useSingleSubmit();
   const [error, setError] = useState<string | null>(null);
   const [autoCode, setAutoCode] = useState(!initial);
+  const [cropTypesList, setCropTypesList] = useState<string[]>(
+    () => initial?.crop_types ?? [],
+  );
+  const [knownCompanyCrops, setKnownCompanyCrops] = useState<string[]>([]);
+  const [customCrop, setCustomCrop] = useState("");
+  const [harvestSeason, setHarvestSeason] = useState(
+    () => initial?.harvest_season ?? "",
+  );
+  const [landAcres, setLandAcres] = useState(() =>
+    initial?.land_acres != null ? String(initial.land_acres) : "",
+  );
+
+  useEffect(() => {
+    if (!cropsEnabled || !companyId) return;
+    let active = true;
+    const supabase = createClient();
+    void (async () => {
+      try {
+        const [{ data: prodRows }, { data: partyRows }] = await Promise.all([
+          supabase
+            .from("products")
+            .select("crop_types")
+            .eq("company_id", companyId)
+            .not("crop_types", "eq", "{}")
+            .limit(500),
+          supabase
+            .from("parties")
+            .select("crop_types")
+            .eq("company_id", companyId)
+            .not("crop_types", "eq", "{}")
+            .limit(500),
+        ]);
+        if (!active) return;
+        const set = new Set<string>();
+        for (const r of [...(prodRows || []), ...(partyRows || [])]) {
+          const arr = (r as { crop_types?: string[] | null }).crop_types;
+          for (const c of arr || []) {
+            const t = String(c || "").trim();
+            if (t) set.add(t);
+          }
+        }
+        setKnownCompanyCrops([...set].sort((a, b) => a.localeCompare(b)));
+      } catch {
+        // Offline or column not yet migrated
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [cropsEnabled, companyId]);
+
+  function toggleCrop(crop: string) {
+    const trimmed = crop.trim();
+    if (!trimmed) return;
+    setCropTypesList((prev) =>
+      prev.some((x) => x.toLowerCase() === trimmed.toLowerCase())
+        ? prev.filter((x) => x.toLowerCase() !== trimmed.toLowerCase())
+        : [...prev, trimmed],
+    );
+  }
 
   const [form, setForm] = useState<PartyFormState>({
     party_code: initial?.party_code || "",
@@ -228,15 +305,43 @@ export function PartyForm({
       payload.id = initial.id;
     }
 
+    const isCustomerLike =
+      form.party_type === "PARTY" &&
+      (form.party_subtype === "customer" || form.party_subtype === "both");
+    const cropsPayload =
+      cropsEnabled && isCustomerLike
+        ? {
+            crop_types: cropTypesList,
+            harvest_season: harvestSeason.trim() || null,
+            land_acres:
+              landAcres.trim() !== "" && Number(landAcres) > 0
+                ? Number(landAcres)
+                : null,
+          }
+        : {};
+
     try {
-      await offlineAwareSubmit({
+      const res = await offlineAwareSubmit({
         mutationType: initial ? "party_update" : "party_create",
         companyId,
         organizationId,
         cacheStore: "parties",
-        cacheRecord: payload,
+        cacheRecord: { ...payload, ...cropsPayload },
         payload,
       });
+
+      if (
+        cropsEnabled &&
+        isCustomerLike &&
+        res.source === "server" &&
+        res.id
+      ) {
+        const { error: cropErr } = await supabase
+          .from("parties")
+          .update(cropsPayload)
+          .eq("id", res.id);
+        if (cropErr) throw cropErr;
+      }
 
       const remember = [
         city ? { kind: "city" as const, name: city } : null,
@@ -406,6 +511,104 @@ export function PartyForm({
           onChange={(e) => set("credit_limit", e.target.value)}
         />
       </div>
+
+      {cropsEnabled &&
+      form.party_type === "PARTY" &&
+      (form.party_subtype === "customer" || form.party_subtype === "both") ? (
+        <div className="sm:col-span-2 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+          <div className="flex items-center gap-2 border-b border-emerald-200/80 pb-2">
+            <Sprout className="h-4 w-4 text-emerald-700" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-900">
+              Customer Crops &amp; Seasonal Credit
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Crops (Select one or multiple)</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(
+                new Set([
+                  ...COMMON_CUSTOMER_CROPS,
+                  ...knownCompanyCrops,
+                  ...cropTypesList,
+                ]),
+              ).map((crop) => {
+                const selected = cropTypesList.some(
+                  (c) => c.toLowerCase() === crop.toLowerCase(),
+                );
+                return (
+                  <button
+                    key={crop}
+                    type="button"
+                    onClick={() => toggleCrop(crop)}
+                    className={
+                      selected
+                        ? "rounded-full border border-emerald-700 bg-emerald-700 px-2.5 py-0.5 text-xs font-semibold text-white"
+                        : "rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700 hover:border-emerald-500 hover:bg-emerald-50"
+                    }
+                  >
+                    {selected ? "✓ " : "+ "}
+                    {crop}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={customCrop}
+                onChange={(e) => setCustomCrop(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && customCrop.trim()) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleCrop(customCrop);
+                    setCustomCrop("");
+                  }
+                }}
+                placeholder="Type custom crop (e.g. Mango, Citrus, Chillies)..."
+              />
+              {customCrop.trim() ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    toggleCrop(customCrop);
+                    setCustomCrop("");
+                  }}
+                >
+                  Add crop
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label>Harvest / Recovery Season</Label>
+              <Select
+                value={harvestSeason}
+                onChange={(e) => setHarvestSeason(e.target.value)}
+              >
+                <option value="">Any / Not set</option>
+                <option value="Kharif">Kharif (Oct – Dec harvest)</option>
+                <option value="Rabi">Rabi (Apr – May harvest)</option>
+                <option value="Both">Both (Kharif &amp; Rabi)</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Land / Acreage (Acres, optional)</Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.5"
+                value={landAcres}
+                onChange={(e) => setLandAcres(e.target.value)}
+                placeholder="e.g. 25"
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">

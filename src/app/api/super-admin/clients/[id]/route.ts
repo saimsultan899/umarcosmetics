@@ -24,6 +24,8 @@ export async function PATCH(request: Request, { params }: Params) {
       banned?: boolean;
       posEnabled?: boolean;
       pesticideEnabled?: boolean;
+      customerCropsEnabled?: boolean;
+      importEnabled?: boolean;
     };
 
     const admin = createAdminClient();
@@ -40,6 +42,12 @@ export async function PATCH(request: Request, { params }: Params) {
     if (typeof body.pesticideEnabled === "boolean") {
       profilePatch.pesticide_enabled = body.pesticideEnabled;
     }
+    if (typeof body.customerCropsEnabled === "boolean") {
+      profilePatch.customer_crops_enabled = body.customerCropsEnabled;
+    }
+    if (typeof body.importEnabled === "boolean") {
+      profilePatch.import_enabled = body.importEnabled;
+    }
 
     if (Object.keys(profilePatch).length) {
       let { error } = await admin
@@ -50,15 +58,20 @@ export async function PATCH(request: Request, { params }: Params) {
 
       if (
         error &&
-        ("pos_enabled" in profilePatch || "pesticide_enabled" in profilePatch) &&
+        ("pos_enabled" in profilePatch ||
+          "pesticide_enabled" in profilePatch ||
+          "customer_crops_enabled" in profilePatch ||
+          "import_enabled" in profilePatch) &&
         (error.message.toLowerCase().includes("pos_enabled") ||
-          error.message.toLowerCase().includes("pesticide_enabled"))
+          error.message.toLowerCase().includes("pesticide_enabled") ||
+          error.message.toLowerCase().includes("customer_crops_enabled") ||
+          error.message.toLowerCase().includes("import_enabled"))
       ) {
-        const {
-          pos_enabled: _ignoredPos,
-          pesticide_enabled: _ignoredPest,
-          ...restPatch
-        } = profilePatch;
+        const restPatch = { ...profilePatch };
+        delete restPatch.pos_enabled;
+        delete restPatch.pesticide_enabled;
+        delete restPatch.customer_crops_enabled;
+        delete restPatch.import_enabled;
         if (Object.keys(restPatch).length) {
           const retry = await admin
             .from("profiles")
@@ -77,7 +90,9 @@ export async function PATCH(request: Request, { params }: Params) {
     if (
       typeof body.banned === "boolean" ||
       typeof body.posEnabled === "boolean" ||
-      typeof body.pesticideEnabled === "boolean"
+      typeof body.pesticideEnabled === "boolean" ||
+      typeof body.customerCropsEnabled === "boolean" ||
+      typeof body.importEnabled === "boolean"
     ) {
       const authUpdate: {
         ban_duration?: string;
@@ -90,7 +105,9 @@ export async function PATCH(request: Request, { params }: Params) {
 
       if (
         typeof body.posEnabled === "boolean" ||
-        typeof body.pesticideEnabled === "boolean"
+        typeof body.pesticideEnabled === "boolean" ||
+        typeof body.customerCropsEnabled === "boolean" ||
+        typeof body.importEnabled === "boolean"
       ) {
         const existing = await admin.auth.admin.getUserById(id);
         const prevMeta = (existing.data?.user?.app_metadata || {}) as Record<
@@ -104,6 +121,12 @@ export async function PATCH(request: Request, { params }: Params) {
             : {}),
           ...(typeof body.pesticideEnabled === "boolean"
             ? { pesticide_enabled: body.pesticideEnabled }
+            : {}),
+          ...(typeof body.customerCropsEnabled === "boolean"
+            ? { customer_crops_enabled: body.customerCropsEnabled }
+            : {}),
+          ...(typeof body.importEnabled === "boolean"
+            ? { import_enabled: body.importEnabled }
             : {}),
         };
       }

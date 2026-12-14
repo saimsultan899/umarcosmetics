@@ -34,8 +34,8 @@ function partyTypeLabel(p: Party) {
   return p.party_subtype === "supplier" ? "vendor" : p.party_subtype;
 }
 
-function partyFields(p: Party): DetailField[] {
-  return [
+function partyFields(p: Party, cropsEnabled = false): DetailField[] {
+  const base: DetailField[] = [
     { label: "Code", value: p.party_code },
     { label: "Name", value: p.name_en },
     { label: "Urdu name", value: p.name_ur || "—" },
@@ -59,6 +59,24 @@ function partyFields(p: Party): DetailField[] {
     { label: "Credit limit", value: formatPkr(p.credit_limit) },
     { label: "Status", value: p.is_active ? "Active" : "Inactive" },
   ];
+  if (
+    cropsEnabled &&
+    p.party_type === "PARTY" &&
+    (p.party_subtype === "customer" || p.party_subtype === "both")
+  ) {
+    base.push(
+      {
+        label: "Crops",
+        value: p.crop_types?.length ? p.crop_types.join(", ") : "—",
+      },
+      { label: "Harvest season", value: p.harvest_season || "—" },
+      {
+        label: "Land / Acreage",
+        value: p.land_acres != null && Number(p.land_acres) > 0 ? `${p.land_acres} acres` : "—",
+      },
+    );
+  }
+  return base;
 }
 
 type SubFilter = "all" | "customer" | "supplier" | "both" | "other" | "credit";
@@ -72,10 +90,12 @@ export function PartiesTable({
   organizationId,
   cityOptions = [],
   sectorOptions = [],
+  cropOptions = [],
   initialType,
   canEdit = true,
   canInactivate = false,
   canDelete = false,
+  cropsEnabled = false,
   onChanged,
 }: {
   parties: Party[];
@@ -86,14 +106,16 @@ export function PartiesTable({
   organizationId: string;
   cityOptions?: string[];
   sectorOptions?: string[];
+  cropOptions?: string[];
   initialType?: string;
   canEdit?: boolean;
   canInactivate?: boolean;
   canDelete?: boolean;
+  cropsEnabled?: boolean;
   onChanged?: () => void;
 }) {
   const { q, isPending, setPage, setPageSize, setQuery, setFilter, filters } =
-    useUrlTableState(["type", "city", "sector"]);
+    useUrlTableState(["type", "city", "sector", "crop", "season"]);
   const search = useSearchInput(q, setQuery);
   const [exportBusy, setExportBusy] = useState<"pdf" | "print" | null>(null);
   const [printRows, setPrintRows] = useState<Record<string, unknown>[] | null>(
@@ -370,7 +392,11 @@ export function PartiesTable({
           onQueryChange={search.onQueryChange}
           onFocus={search.onFocus}
           onBlur={search.onBlur}
-          placeholder="Search code, name, city / head, sector, phone..."
+          placeholder={
+            cropsEnabled
+              ? "Search code, name, crop, city / head, sector, phone..."
+              : "Search code, name, city / head, sector, phone..."
+          }
           resultCount={pagination.total}
           totalCount={pagination.total}
           filters={
@@ -391,6 +417,27 @@ export function PartiesTable({
                   options={stringOptions(sectorOptions)}
                   loading={isPending}
                   onChange={(value) => setFilter("sector", value)}
+                />
+              ) : null}
+              {cropsEnabled && !isLedger && cropOptions.length ? (
+                <TableFilterSelect
+                  label="Crop"
+                  value={filters.crop || ""}
+                  options={stringOptions(cropOptions)}
+                  loading={isPending}
+                  onChange={(value) => setFilter("crop", value)}
+                />
+              ) : null}
+              {cropsEnabled && !isLedger ? (
+                <TableFilterSelect
+                  label="Season"
+                  value={filters.season || ""}
+                  options={[
+                    { value: "Kharif", label: "Kharif" },
+                    { value: "Rabi", label: "Rabi" },
+                  ]}
+                  loading={isPending}
+                  onChange={(value) => setFilter("season", value)}
                 />
               ) : null}
               <Button
@@ -457,6 +504,25 @@ export function PartiesTable({
                             {p.name_ur}
                           </div>
                         ) : null}
+                        {cropsEnabled &&
+                        ((p.crop_types && p.crop_types.length > 0) ||
+                          p.harvest_season) ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {(p.crop_types || []).map((crop) => (
+                              <span
+                                key={crop}
+                                className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800 ring-1 ring-emerald-200"
+                              >
+                                {crop}
+                              </span>
+                            ))}
+                            {p.harvest_season ? (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-amber-200">
+                                {p.harvest_season}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="text-[var(--muted)]">
                         {[p.city || p.head, p.route].filter(Boolean).join(" · ") || "—"}
@@ -486,7 +552,7 @@ export function PartiesTable({
                               ? "This removes the account. An account already used on a bill cannot be removed."
                               : "The account stays on old documents and is hidden from new transactions. This does not delete it."
                           }
-                          viewFields={partyFields(p)}
+                          viewFields={partyFields(p, cropsEnabled)}
                           allowEdit={canEdit}
                           allowDelete={
                             canDelete || (canInactivate && p.is_active)
@@ -501,6 +567,7 @@ export function PartiesTable({
                               cityOptions={cityOptions}
                               sectorOptions={sectorOptions}
                               initial={p}
+                              cropsEnabled={cropsEnabled}
                               onDone={close}
                             />
                           )}

@@ -21,6 +21,7 @@ export async function POST(request: Request) {
         phone?: string;
         ntn?: string;
         warehouse?: string;
+        importEnabled?: boolean;
       }>;
       client?: {
         email: string;
@@ -29,6 +30,8 @@ export async function POST(request: Request) {
         phone?: string;
         posEnabled?: boolean;
         pesticideEnabled?: boolean;
+        customerCropsEnabled?: boolean;
+        importEnabled?: boolean;
       };
     };
 

@@ -1,7 +1,11 @@
 import { ProductsView } from "@/components/products/products-view";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { effectivePermissions } from "@/lib/access/permissions";
-import { hasPesticideAccess, requireCompanyContext } from "@/lib/auth";
+import {
+  hasImportAccess,
+  hasPesticideAccess,
+  requireCompanyContext,
+} from "@/lib/auth";
 import { LIST_STATS_COOKIE } from "@/lib/list-stats-revision";
 import { fetchProductList, type ProductListResult } from "@/lib/queries/products";
 import type { Warehouse } from "@/lib/types/database";
@@ -57,7 +61,10 @@ export default async function ProductsPage({
           membership?.role === "org_admin" ||
           Boolean(profile?.is_super_admin)
         }
-        canImport={permissions.includes("bulk_import")}
+        canImport={
+          hasImportAccess(profile, user, company) &&
+          permissions.includes("edit_products")
+        }
         pesticideEnabled={pesticideEnabled}
       />
     </Suspense>

@@ -3,7 +3,6 @@
 import { Button } from "@/components/ui/button";
 import { useCreateDialogClose } from "@/components/ui/create-dialog";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import type { Warehouse } from "@/lib/types/database";
 import { Download, Upload, CheckCircle2, XCircle } from "lucide-react";
@@ -35,21 +34,18 @@ type ImportRow = {
 
 export function ImportProductsDialog({
   companyId,
-  organizationId,
   warehouses,
   onDone,
 }: {
   companyId: string;
-  organizationId: string;
+  organizationId?: string;
   warehouses: Warehouse[];
   onDone?: () => void;
 }) {
   const router = useRouter();
   const closeDialog = useCreateDialogClose();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id || "");
-  const [applyToAllWarehouses, setApplyToAllWarehouses] = useState(false);
+
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -144,7 +140,8 @@ export function ImportProductsDialog({
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: "array" });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      const jsonData = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet);
+      const jsonData =
+        XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
 
       if (!jsonData.length) {
         setError("The file is empty. Please upload a file with product data.");
@@ -153,7 +150,10 @@ export function ImportProductsDialog({
       }
 
       // If update mode, fetch existing products first
-      let existingProductsMap = new Map<string, { id: string; warehouseId: string; warehouseName: string; name: string }>();
+      const existingProductsMap = new Map<
+        string,
+        { id: string; warehouseId: string; warehouseName: string; name: string }
+      >();
       
       if (importMode === "update") {
         const { data: existingProducts } = await supabase
@@ -171,14 +171,27 @@ export function ImportProductsDialog({
           .eq("company_id", companyId);
 
         if (existingProducts) {
-          existingProducts.forEach((p: any) => {
+          existingProducts.forEach((raw) => {
+            const p = raw as {
+              id: string;
+              code: string;
+              name_en: string;
+              default_warehouse_id: string | null;
+              warehouses?:
+                | { id?: string; name?: string }
+                | { id?: string; name?: string }[]
+                | null;
+            };
+            const wh = Array.isArray(p.warehouses)
+              ? p.warehouses[0]
+              : p.warehouses;
             const codeKey = `code:${p.code.toLowerCase()}`;
             const nameKey = `name:${p.name_en.toLowerCase()}`;
             const data = {
               id: p.id,
-              warehouseId: p.default_warehouse_id,
-              warehouseName: p.warehouses?.name || "Unknown",
-              name: p.name_en
+              warehouseId: p.default_warehouse_id || "",
+              warehouseName: wh?.name || "Unknown",
+              name: p.name_en,
             };
             existingProductsMap.set(codeKey, data);
             existingProductsMap.set(nameKey, data);
@@ -329,159 +342,79 @@ export function ImportProductsDialog({
     setImporting(true);
     setError(null);
 
-    const supabase = createClient();
     let successCount = 0;
-    let errorCount = 0;
 
-    if (importMode === "update") {
-      // Update mode - just update warehouse IDs
-      for (const row of validRows) {
-        try {
-          if (!row.productId || !row.warehouseId) {
-            row.status = "error";
-            row.errorMessage = "Missing product ID or warehouse ID";
-            errorCount++;
-            continue;
-          }
+    try {
+      const BATCH_SIZE = 25;
+      for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+        const batch = validRows.slice(i, i + BATCH_SIZE);
+        const res = await fetch("/api/import/products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyId,
+            mode: importMode,
+            rows: batch.map((r) => ({
+              rowNumber: r.rowNumber,
+              code: r.code,
+              name: r.name,
+              manufacturer: r.manufacturer,
+              category: r.category,
+              barcode: r.barcode,
+              warehouseId: r.warehouseId,
+              productId: r.productId,
+              purchaseRate: r.purchaseRate,
+              retailRate: r.retailRate,
+              wholesaleRate: r.wholesaleRate,
+              saleRate: r.saleRate,
+              packing: r.packing,
+              reorderLevel: r.reorderLevel,
+              openingQty: r.openingQty,
+            })),
+          }),
+        });
 
-          console.log(`Updating product ${row.code}: ${row.name} to warehouse ${row.company} (${row.warehouseId})`);
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          results?: Array<{
+            rowNumber: number;
+            status: "success" | "error";
+            code?: string;
+            errorMessage?: string;
+          }>;
+        };
 
-          const { error: updateError } = await supabase
-            .from("products")
-            .update({ default_warehouse_id: row.warehouseId })
-            .eq("id", row.productId);
+        if (!res.ok) {
+          setError(data.error || "Import failed.");
+          setImporting(false);
+          return;
+        }
 
-          if (updateError) {
-            console.error(`Update error for ${row.name}:`, updateError);
-            row.status = "error";
-            row.errorMessage = updateError.message;
-            errorCount++;
-          } else {
-            console.log(`Successfully updated ${row.name} from ${row.currentWarehouse} to ${row.company}`);
+        const resultMap = new Map(
+          (data.results || []).map((item) => [item.rowNumber, item]),
+        );
+
+        for (const row of batch) {
+          const outcome = resultMap.get(row.rowNumber);
+          if (outcome?.status === "success") {
             row.status = "success";
-            successCount++;
+            if (outcome.code) row.code = outcome.code;
+            row.errorMessage = undefined;
+            successCount += 1;
+          } else {
+            row.status = "error";
+            row.errorMessage = outcome?.errorMessage || "Failed to import row";
           }
-        } catch (err) {
-          row.status = "error";
-          row.errorMessage =
-            err instanceof Error ? err.message : "Unknown error occurred";
-          errorCount++;
         }
 
         setRows([...rows]);
       }
-    } else {
-      // Insert mode - create new products
-      // Check existing products
-    const { data: existingProducts } = await supabase
-      .from("products")
-      .select("code, barcode")
-      .eq("company_id", companyId);
-
-    const existingCodes = new Set(
-      (existingProducts || []).map((p) => p.code.toLowerCase()),
-    );
-    const existingBarcodes = new Set(
-      (existingProducts || [])
-        .filter((p) => p.barcode)
-        .map((p) => p.barcode!.toLowerCase()),
-    );
-
-    for (const row of validRows) {
-      try {
-        // Auto-generate code if missing
-        let productCode = row.code;
-        if (!productCode) {
-          // Generate code like PROD001, PROD002, etc.
-          const { count } = await supabase
-            .from("products")
-            .select("*", { count: "exact", head: true })
-            .eq("company_id", companyId);
-          
-          const nextNumber = (count || 0) + 1;
-          productCode = `PROD${String(nextNumber).padStart(4, "0")}`;
-          
-          // Check if this generated code exists
-          const { data: existing } = await supabase
-            .from("products")
-            .select("code")
-            .eq("company_id", companyId)
-            .eq("code", productCode)
-            .single();
-          
-          // If exists, try with timestamp
-          if (existing) {
-            productCode = `PROD${String(nextNumber).padStart(4, "0")}_${Date.now()}`;
-          }
-        }
-
-        if (existingCodes.has(productCode.toLowerCase())) {
-          row.status = "error";
-          row.errorMessage = "Product code already exists";
-          errorCount++;
-          continue;
-        }
-
-        if (row.barcode && existingBarcodes.has(row.barcode.toLowerCase())) {
-          row.status = "error";
-          row.errorMessage = "Barcode already exists";
-          errorCount++;
-          continue;
-        }
-
-        // Log what we're about to insert for debugging
-        console.log(`Importing product: ${row.name}, Company: ${row.company}, Warehouse ID: ${row.warehouseId}`);
-        
-        const { error: insertError, data: newProduct } = await supabase
-          .from("products")
-          .insert({
-            organization_id: organizationId,
-            company_id: companyId,
-            code: productCode,
-            name_en: row.name,
-            manufacturer: row.manufacturer || null,
-            category_group: row.category || null,
-            barcode: row.barcode || null,
-            default_warehouse_id: row.warehouseId!, // Use warehouse from file
-            purchase_rate: parseFloat(row.purchaseRate) || 0,
-            retail_rate: parseFloat(row.retailRate) || 0,
-            wholesale_rate: parseFloat(row.wholesaleRate) || 0,
-            sale_rate: parseFloat(row.saleRate) || 0,
-            print_rate: parseFloat(row.saleRate) || 0,
-            opening_rate: parseFloat(row.purchaseRate) || 0,
-            packing: parseInt(row.packing) || 1,
-            reorder_level: parseFloat(row.reorderLevel) || 0,
-            opening_qty: parseFloat(row.openingQty) || 0,
-            is_active: true,
-          })
-          .select("id, default_warehouse_id")
-          .single();
-
-        if (insertError) {
-          console.error(`Insert error for ${row.name}:`, insertError);
-          row.status = "error";
-          row.errorMessage = insertError.message;
-          errorCount++;
-        } else {
-          console.log(`Successfully inserted ${row.name}, saved warehouse ID: ${newProduct?.default_warehouse_id}`);
-          row.status = "success";
-          row.code = productCode; // Update row with generated code
-          
-          successCount++;
-          existingCodes.add(productCode.toLowerCase());
-          if (row.barcode) {
-            existingBarcodes.add(row.barcode.toLowerCase());
-          }
-        }
-      } catch (err) {
-        row.status = "error";
-        row.errorMessage =
-          err instanceof Error ? err.message : "Unknown error occurred";
-        errorCount++;
-      }
-
-      setRows([...rows]);
-    }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Network error while importing.",
+      );
+      setImporting(false);
+      return;
     }
 
     setImporting(false);

@@ -35,6 +35,15 @@ export function ClientDetailPanel({
   const [pesticideEnabled, setPesticideEnabled] = useState(
     Boolean(client.pesticide_enabled),
   );
+  const [customerCropsEnabled, setCustomerCropsEnabled] = useState(
+    Boolean(client.customer_crops_enabled),
+  );
+  const [importEnabled, setImportEnabled] = useState(
+    Boolean(client.import_enabled),
+  );
+  const [companyImportOverrides, setCompanyImportOverrides] = useState<
+    Record<string, boolean>
+  >({});
   const [companyId, setCompanyId] = useState("");
   const [role, setRole] = useState<AppRole>("org_admin");
   const [newPassword, setNewPassword] = useState("");
@@ -52,7 +61,14 @@ export function ClientDetailPanel({
       const res = await fetch(`/api/super-admin/clients/${client.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, phone, posEnabled, pesticideEnabled }),
+        body: JSON.stringify({
+          fullName,
+          phone,
+          posEnabled,
+          pesticideEnabled,
+          customerCropsEnabled,
+          importEnabled,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
@@ -133,6 +149,90 @@ export function ClientDetailPanel({
       router.refresh();
     } catch (err) {
       setPesticideEnabled(!next);
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function toggleCustomerCropsAccess(next: boolean) {
+    setCustomerCropsEnabled(next);
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/clients/${client.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerCropsEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Customer Crops & Crop Receivables enabled for this user"
+          : "Customer Crops & Crop Receivables disabled for this user",
+      );
+      router.refresh();
+    } catch (err) {
+      setCustomerCropsEnabled(!next);
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function toggleImportAccess(next: boolean) {
+    setImportEnabled(next);
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/clients/${client.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Bulk Import enabled for this user"
+          : "Bulk Import disabled for this user",
+      );
+      router.refresh();
+    } catch (err) {
+      setImportEnabled(!next);
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function toggleCompanyImportAccess(targetCompanyId: string, next: boolean) {
+    setCompanyImportOverrides((prev) => ({ ...prev, [targetCompanyId]: next }));
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/companies/${targetCompanyId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Bulk Import enabled for company"
+          : "Bulk Import disabled for company",
+      );
+      router.refresh();
+    } catch (err) {
+      setCompanyImportOverrides((prev) => ({
+        ...prev,
+        [targetCompanyId]: !next,
+      }));
       setError(err instanceof Error ? err.message : "Failed");
     } finally {
       setLoading(false);
@@ -413,6 +513,46 @@ export function ClientDetailPanel({
             onChange={(e) => void togglePesticideAccess(e.target.checked)}
           />
         </label>
+
+        <label className="flex items-start justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-sm cursor-pointer">
+          <div>
+            <p className="font-medium text-[var(--ink)]">
+              Customer Crops &amp; Crop Receivables
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Enables multi-crop, harvest season (Rabi/Kharif), and land acreage
+              on Customers, plus Crop filter, search, and crop-wise due summary
+              in Customer Receivables.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]"
+            checked={customerCropsEnabled}
+            disabled={loading}
+            onChange={(e) => void toggleCustomerCropsAccess(e.target.checked)}
+          />
+        </label>
+
+        <label className="flex items-start justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-sm cursor-pointer">
+          <div>
+            <p className="font-medium text-[var(--ink)]">
+              Bulk Import (Products, Customers &amp; Companies)
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Allows this user login to see and execute CSV/Excel bulk imports
+              on Products, Customers, and Stock Companies. Hidden and blocked at
+              the API level when disabled.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]"
+            checked={importEnabled}
+            disabled={loading}
+            onChange={(e) => void toggleImportAccess(e.target.checked)}
+          />
+        </label>
       </div>
 
       <form onSubmit={resetPassword} className="panel space-y-3 p-5">
@@ -442,33 +582,50 @@ export function ClientDetailPanel({
         </h2>
         <div className="space-y-2">
           {client.companies.length ? (
-            client.companies.map((c) => (
-              <div
-                key={c.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm"
-              >
-                <div>
-                  <p className="font-medium">{c.name}</p>
-                  <p className="text-xs text-[var(--muted)]">
-                    {(() => {
-                      const match = companies.find((row) => row.id === c.id);
-                      return match ? `${organizationName(match)} · ` : "";
-                    })()}
-                    {ROLE_LABELS[c.role]} · {c.is_active ? "Active" : "Disabled"}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-rose-600 hover:text-rose-700"
-                  loading={loading}
-                  onClick={() => void detachCompany(c.id)}
+            client.companies.map((c) => {
+              const match = companies.find((row) => row.id === c.id);
+              const companyImp =
+                companyImportOverrides[c.id] ??
+                Boolean(c.import_enabled ?? match?.import_enabled);
+              return (
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm"
                 >
-                  Remove
-                </Button>
-              </div>
-            ))
+                  <div>
+                    <p className="font-medium">{c.name}</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {match ? `${organizationName(match)} · ` : ""}
+                      {ROLE_LABELS[c.role]} · {c.is_active ? "Active" : "Disabled"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 accent-[var(--brand)]"
+                        checked={companyImp}
+                        disabled={loading}
+                        onChange={(e) =>
+                          void toggleCompanyImportAccess(c.id, e.target.checked)
+                        }
+                      />
+                      <span>Company Import</span>
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-rose-600 hover:text-rose-700"
+                      loading={loading}
+                      onClick={() => void detachCompany(c.id)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              );
+            })
           ) : (
             <p className="text-sm text-[var(--muted)]">No companies assigned.</p>
           )}

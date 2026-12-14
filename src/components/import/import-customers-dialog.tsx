@@ -21,6 +21,7 @@ type ImportRow = {
   contactPerson: string;
   openingBalance: string;
   creditLimit: string;
+  crops: string;
   status: "pending" | "success" | "error";
   errorMessage?: string;
   partyId?: string; // For update mode
@@ -29,11 +30,10 @@ type ImportRow = {
 
 export function ImportCustomersDialog({
   companyId,
-  organizationId,
   onDone,
 }: {
   companyId: string;
-  organizationId: string;
+  organizationId?: string;
   onDone?: () => void;
 }) {
   const router = useRouter();
@@ -125,7 +125,8 @@ export function ImportCustomersDialog({
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: "array" });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      const jsonData = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet);
+      const jsonData =
+        XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
 
       if (!jsonData.length) {
         setError("The file is empty. Please upload a file with customer data.");
@@ -134,7 +135,10 @@ export function ImportCustomersDialog({
       }
 
       // If update mode, fetch existing customers first
-      let existingCustomersMap = new Map<string, { id: string; name: string; code: string }>();
+      const existingCustomersMap = new Map<
+        string,
+        { id: string; name: string; code: string }
+      >();
 
       if (importMode === "update") {
         const { data: existingCustomers } = await supabase
@@ -144,13 +148,15 @@ export function ImportCustomersDialog({
           .eq("party_subtype", "customer");
 
         if (existingCustomers) {
-          existingCustomers.forEach((p: any) => {
-            const codeKey = `code:${p.party_code.toLowerCase()}`;
-            const nameKey = `name:${p.name_en.toLowerCase()}`;
-            const data = { id: p.id, name: p.name_en, code: p.party_code };
-            existingCustomersMap.set(codeKey, data);
-            existingCustomersMap.set(nameKey, data);
-          });
+          existingCustomers.forEach(
+            (p: { id: string; party_code: string; name_en: string }) => {
+              const codeKey = `code:${p.party_code.toLowerCase()}`;
+              const nameKey = `name:${p.name_en.toLowerCase()}`;
+              const data = { id: p.id, name: p.name_en, code: p.party_code };
+              existingCustomersMap.set(codeKey, data);
+              existingCustomersMap.set(nameKey, data);
+            },
+          );
         }
       }
 
@@ -165,6 +171,7 @@ export function ImportCustomersDialog({
         const contactPerson = String(row.contactPerson || row.ContactPerson || row.contact_person || "").trim();
         const openingBalance = String(row.openingBalance || row.OpeningBalance || row.opening_balance || "0").trim();
         const creditLimit = String(row.creditLimit || row.CreditLimit || row.credit_limit || "0").trim();
+        const crops = String(row.crops || row.Crops || row.crop_types || "").trim();
 
         let errorMessage: string | undefined;
         let partyId: string | undefined;
@@ -206,6 +213,7 @@ export function ImportCustomersDialog({
           contactPerson,
           openingBalance,
           creditLimit,
+          crops,
           partyId,
           currentName,
           status: errorMessage ? "error" : "pending",
@@ -254,137 +262,77 @@ export function ImportCustomersDialog({
     setImporting(true);
     setError(null);
 
-    const supabase = createClient();
     let successCount = 0;
-    let errorCount = 0;
 
-    if (importMode === "update") {
-      // Update mode - update existing customers
-      for (const row of validRows) {
-        try {
-          if (!row.partyId) {
-            row.status = "error";
-            row.errorMessage = "Missing customer ID";
-            errorCount++;
-            continue;
-          }
+    try {
+      const BATCH_SIZE = 25;
+      for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+        const batch = validRows.slice(i, i + BATCH_SIZE);
+        const res = await fetch("/api/import/customers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyId,
+            mode: importMode,
+            rows: batch.map((r) => ({
+              rowNumber: r.rowNumber,
+              partyId: r.partyId,
+              code: r.code,
+              name: r.name,
+              city: r.city,
+              sector: r.sector,
+              phone: r.phone,
+              mobile: r.mobile,
+              address: r.address,
+              contactPerson: r.contactPerson,
+              openingBalance: r.openingBalance,
+              creditLimit: r.creditLimit,
+              crops: r.crops,
+            })),
+          }),
+        });
 
-          const updateData: any = {
-            name_en: row.name,
-          };
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          results?: Array<{
+            rowNumber: number;
+            status: "success" | "error";
+            code?: string;
+            errorMessage?: string;
+          }>;
+        };
 
-          if (row.city) updateData.city = row.city;
-          if (row.sector) updateData.route = row.sector;
-          if (row.phone) updateData.phone = row.phone;
-          if (row.mobile) updateData.mobile = row.mobile;
-          if (row.address) updateData.address = row.address;
-          if (row.contactPerson) updateData.contact_person = row.contactPerson;
-          if (row.openingBalance) updateData.opening_balance = parseFloat(row.openingBalance) || 0;
-          if (row.creditLimit) updateData.credit_limit = parseFloat(row.creditLimit) || 0;
+        if (!res.ok) {
+          setError(data.error || "Import failed.");
+          setImporting(false);
+          return;
+        }
 
-          const { error: updateError } = await supabase
-            .from("parties")
-            .update(updateData)
-            .eq("id", row.partyId);
+        const resultMap = new Map(
+          (data.results || []).map((item) => [item.rowNumber, item]),
+        );
 
-          if (updateError) {
-            row.status = "error";
-            row.errorMessage = updateError.message;
-            errorCount++;
-          } else {
+        for (const row of batch) {
+          const outcome = resultMap.get(row.rowNumber);
+          if (outcome?.status === "success") {
             row.status = "success";
-            successCount++;
+            if (outcome.code) row.code = outcome.code;
+            row.errorMessage = undefined;
+            successCount += 1;
+          } else {
+            row.status = "error";
+            row.errorMessage = outcome?.errorMessage || "Failed to import row";
           }
-        } catch (err) {
-          row.status = "error";
-          row.errorMessage = err instanceof Error ? err.message : "Unknown error occurred";
-          errorCount++;
         }
 
         setRows([...rows]);
       }
-    } else {
-      // Insert mode - create new customers
-      const { data: existingCustomers } = await supabase
-        .from("parties")
-        .select("party_code")
-        .eq("company_id", companyId);
-
-      const existingCodes = new Set(
-        (existingCustomers || []).map((p) => p.party_code.toLowerCase()),
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Network error while importing.",
       );
-
-      for (const row of validRows) {
-        try {
-          // Auto-generate code if missing
-          let customerCode = row.code;
-          if (!customerCode) {
-            const { count } = await supabase
-              .from("parties")
-              .select("*", { count: "exact", head: true })
-              .eq("company_id", companyId)
-              .eq("party_subtype", "customer");
-
-            const nextNumber = (count || 0) + 1;
-            customerCode = `CUST${String(nextNumber).padStart(4, "0")}`;
-
-            const { data: existing } = await supabase
-              .from("parties")
-              .select("party_code")
-              .eq("company_id", companyId)
-              .eq("party_code", customerCode)
-              .single();
-
-            if (existing) {
-              customerCode = `CUST${String(nextNumber).padStart(4, "0")}_${Date.now()}`;
-            }
-          }
-
-          if (existingCodes.has(customerCode.toLowerCase())) {
-            row.status = "error";
-            row.errorMessage = "Customer code already exists";
-            errorCount++;
-            continue;
-          }
-
-          const { error: insertError } = await supabase
-            .from("parties")
-            .insert({
-              organization_id: organizationId,
-              company_id: companyId,
-              party_code: customerCode,
-              name_en: row.name,
-              party_type: "PARTY",
-              party_subtype: "customer",
-              city: row.city || null,
-              route: row.sector || null,
-              phone: row.phone || null,
-              mobile: row.mobile || null,
-              address: row.address || null,
-              contact_person: row.contactPerson || null,
-              opening_balance: parseFloat(row.openingBalance) || 0,
-              credit_limit: parseFloat(row.creditLimit) || 0,
-              is_active: true,
-            });
-
-          if (insertError) {
-            row.status = "error";
-            row.errorMessage = insertError.message;
-            errorCount++;
-          } else {
-            row.status = "success";
-            row.code = customerCode;
-            successCount++;
-            existingCodes.add(customerCode.toLowerCase());
-          }
-        } catch (err) {
-          row.status = "error";
-          row.errorMessage = err instanceof Error ? err.message : "Unknown error occurred";
-          errorCount++;
-        }
-
-        setRows([...rows]);
-      }
+      setImporting(false);
+      return;
     }
 
     setImporting(false);

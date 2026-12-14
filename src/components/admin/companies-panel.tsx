@@ -127,6 +127,10 @@ export function CompaniesPanel({
                           : "Active"
                         : "Inactive",
                     },
+                    {
+                      label: "Bulk Import",
+                      value: c.import_enabled ? "Enabled" : "Disabled",
+                    },
                   ];
                   return (
                     <tr
@@ -149,19 +153,26 @@ export function CompaniesPanel({
                       </td>
                       <td>{c.city || "—"}</td>
                       <td>
-                        <span
-                          className={
-                            openable
-                              ? "rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold uppercase text-emerald-700"
-                              : "rounded-full bg-rose-50 px-2 py-1 text-xs font-semibold uppercase text-rose-700"
-                          }
-                        >
-                          {openable
-                            ? "Active"
-                            : c.is_active
-                              ? "Blocked"
-                              : "Inactive"}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={
+                              openable
+                                ? "rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold uppercase text-emerald-700"
+                                : "rounded-full bg-rose-50 px-2 py-1 text-xs font-semibold uppercase text-rose-700"
+                            }
+                          >
+                            {openable
+                              ? "Active"
+                              : c.is_active
+                                ? "Blocked"
+                                : "Inactive"}
+                          </span>
+                          {c.import_enabled ? (
+                            <span className="rounded-full bg-violet-50 px-2 py-1 text-xs font-semibold uppercase text-violet-700">
+                              Import
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1">

@@ -517,7 +517,11 @@ export function PosTerminal({
         if (idx >= 0) {
           const next = [...prev];
           const existing = next[idx];
-          const nextQty = roundMoney(existing.qty + 1);
+          const rawQty = roundMoney(existing.qty + 1);
+          const nextQty =
+            existing.maxReturnQty !== undefined
+              ? Math.min(rawQty, existing.maxReturnQty)
+              : rawQty;
           next[idx] = {
             ...existing,
             qty: nextQty,
@@ -599,7 +603,6 @@ export function PosTerminal({
       }
       
       hits.push({ product: p, matchedIngredient });
-      if (hits.length >= 60) break;
     }
     return hits;
   }, [catalog.products, searchQuery, selectedCategory]);
@@ -617,7 +620,10 @@ export function PosTerminal({
       prev
         .map((line) => {
           if (line.product_id !== productId) return line;
-          const qty = patch.qty !== undefined ? Math.max(0, patch.qty) : line.qty;
+          let qty = patch.qty !== undefined ? Math.max(0, patch.qty) : line.qty;
+          if (line.maxReturnQty !== undefined) {
+            qty = Math.min(qty, line.maxReturnQty);
+          }
           const rate =
             patch.rate !== undefined ? Math.max(0, patch.rate) : line.rate;
           const discountPct =
@@ -1124,9 +1130,9 @@ export function PosTerminal({
               tradeDiscount: totals.tradeDiscount,
               extraDiscount: totals.extraDiscount,
               billAmount: totals.billAmount,
-              cashReceived: 0,
+              cashReceived: walkIn ? totals.billAmount : 0,
               changeDue: 0,
-              creditAdded: totals.billAmount,
+              creditAdded: walkIn ? 0 : totals.billAmount,
               paymentType: "cash",
               narration: narration.trim() || null,
             };
@@ -1141,6 +1147,7 @@ export function PosTerminal({
 
             clearBill();
             setPosMode("sale");
+            void fetchTodayInvoicesData().then(setTodayInvoices);
             if (withPrint) {
               setPendingThermalPrint(true);
             }

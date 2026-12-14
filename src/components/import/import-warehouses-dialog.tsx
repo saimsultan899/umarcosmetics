@@ -3,7 +3,6 @@
 import { Button } from "@/components/ui/button";
 import { useCreateDialogClose } from "@/components/ui/create-dialog";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
 import { Download, Upload, CheckCircle2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useRef } from "react";
@@ -20,11 +19,10 @@ type ImportRow = {
 
 export function ImportWarehousesDialog({
   companyId,
-  organizationId,
   onDone,
 }: {
   companyId: string;
-  organizationId: string;
+  organizationId?: string;
   onDone?: () => void;
 }) {
   const router = useRouter();
@@ -92,7 +90,8 @@ export function ImportWarehousesDialog({
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: "array" });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      const jsonData = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet);
+      const jsonData =
+        XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
 
       if (!jsonData.length) {
         setError("The file is empty. Please upload a file with warehouse data.");
@@ -173,72 +172,65 @@ export function ImportWarehousesDialog({
     setImporting(true);
     setError(null);
 
-    const supabase = createClient();
     let successCount = 0;
-    let errorCount = 0;
 
-    // Check existing warehouses
-    const { data: existingWarehouses } = await supabase
-      .from("warehouses")
-      .select("name, code")
-      .eq("company_id", companyId);
+    try {
+      const BATCH_SIZE = 25;
+      for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+        const batch = validRows.slice(i, i + BATCH_SIZE);
+        const res = await fetch("/api/import/warehouses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyId,
+            rows: batch.map((r) => ({
+              rowNumber: r.rowNumber,
+              name: r.name,
+              code: r.code,
+              address: r.address,
+            })),
+          }),
+        });
 
-    const existingNames = new Set(
-      (existingWarehouses || []).map((w) => w.name.toLowerCase()),
-    );
-    const existingCodes = new Set(
-      (existingWarehouses || [])
-        .filter((w) => w.code)
-        .map((w) => w.code!.toLowerCase()),
-    );
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          results?: Array<{
+            rowNumber: number;
+            status: "success" | "error";
+            errorMessage?: string;
+          }>;
+        };
 
-    for (const row of validRows) {
-      try {
-        if (existingNames.has(row.name.toLowerCase())) {
-          row.status = "error";
-          row.errorMessage = "Warehouse name already exists";
-          errorCount++;
-          continue;
+        if (!res.ok) {
+          setError(data.error || "Import failed.");
+          setImporting(false);
+          return;
         }
 
-        if (row.code && existingCodes.has(row.code.toLowerCase())) {
-          row.status = "error";
-          row.errorMessage = "Warehouse code already exists";
-          errorCount++;
-          continue;
-        }
+        const resultMap = new Map(
+          (data.results || []).map((item) => [item.rowNumber, item]),
+        );
 
-        const { error: insertError } = await supabase
-          .from("warehouses")
-          .insert({
-            organization_id: organizationId,
-            company_id: companyId,
-            name: row.name,
-            code: row.code || null,
-            address: row.address || null,
-            is_active: true,
-          });
-
-        if (insertError) {
-          row.status = "error";
-          row.errorMessage = insertError.message;
-          errorCount++;
-        } else {
-          row.status = "success";
-          successCount++;
-          existingNames.add(row.name.toLowerCase());
-          if (row.code) {
-            existingCodes.add(row.code.toLowerCase());
+        for (const row of batch) {
+          const outcome = resultMap.get(row.rowNumber);
+          if (outcome?.status === "success") {
+            row.status = "success";
+            row.errorMessage = undefined;
+            successCount += 1;
+          } else {
+            row.status = "error";
+            row.errorMessage = outcome?.errorMessage || "Failed to import row";
           }
         }
-      } catch (err) {
-        row.status = "error";
-        row.errorMessage =
-          err instanceof Error ? err.message : "Unknown error occurred";
-        errorCount++;
-      }
 
-      setRows([...rows]);
+        setRows([...rows]);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Network error while importing.",
+      );
+      setImporting(false);
+      return;
     }
 
     setImporting(false);

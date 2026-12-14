@@ -15,6 +15,8 @@ export type VerifiedAuthUser = {
   sessionId: string | null;
   posEnabled?: boolean;
   pesticideEnabled?: boolean;
+  customerCropsEnabled?: boolean;
+  importEnabled?: boolean;
 };
 
 function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
@@ -36,6 +38,14 @@ function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
     pesticideEnabled:
       typeof appMeta?.pesticide_enabled === "boolean"
         ? appMeta.pesticide_enabled
+        : undefined,
+    customerCropsEnabled:
+      typeof appMeta?.customer_crops_enabled === "boolean"
+        ? appMeta.customer_crops_enabled
+        : undefined,
+    importEnabled:
+      typeof appMeta?.import_enabled === "boolean"
+        ? appMeta.import_enabled
         : undefined,
   };
 }

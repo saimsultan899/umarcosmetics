@@ -37,6 +37,8 @@ export type Company = {
   is_active: boolean;
   /** block = do not sell past stock. confirm = warn, then allow a short sale. */
   sale_stock_policy?: "block" | "confirm" | null;
+  /** Managed by Super Admin: allows bulk CSV/Excel import in this company. */
+  import_enabled?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -48,6 +50,8 @@ export type Profile = {
   is_super_admin: boolean;
   pos_enabled?: boolean;
   pesticide_enabled?: boolean;
+  customer_crops_enabled?: boolean;
+  import_enabled?: boolean;
   organization_id: string | null;
   active_company_id: string | null;
   created_at: string;
@@ -105,6 +109,11 @@ export type Party = {
   is_active: boolean;
   /** Linked party on the organization main company, when hub sync is on. */
   hub_party_id?: string | null;
+  /** Customer crops, harvest season (Rabi/Kharif), and land acreage (Pesticide / Agro). */
+  crop_types?: string[] | null;
+  harvest_season?: string | null;
+  land_acres?: number | null;
+  crops_search_text?: string | null;
   created_at: string;
   updated_at: string;
 };

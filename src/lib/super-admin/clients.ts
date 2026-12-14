@@ -11,6 +11,8 @@ export type ClientListItem = {
   banned: boolean;
   pos_enabled: boolean;
   pesticide_enabled: boolean;
+  customer_crops_enabled: boolean;
+  import_enabled: boolean;
   created_at: string;
   company_count: number;
   companies: Array<{
@@ -18,13 +20,17 @@ export type ClientListItem = {
     name: string;
     role: AppRole;
     is_active: boolean;
+    import_enabled: boolean;
   }>;
 };
 
 function isMissingFeatureColumnError(message: string | undefined) {
   const m = (message || "").toLowerCase();
   return (
-    (m.includes("pos_enabled") || m.includes("pesticide_enabled")) &&
+    (m.includes("pos_enabled") ||
+      m.includes("pesticide_enabled") ||
+      m.includes("customer_crops_enabled") ||
+      m.includes("import_enabled")) &&
     (m.includes("column") || m.includes("schema cache"))
   );
 }
@@ -47,18 +53,24 @@ export async function listClients(): Promise<ClientListItem[]> {
   const ids = rows.map((p) => p.id);
   const { data: members } = await supabase
     .from("company_members")
-    .select("user_id, role, is_active, companies(id, name)")
+    .select("user_id, role, is_active, companies(*)")
     .in("user_id", ids);
 
   const byUser = new Map<
     string,
-    Array<{ id: string; name: string; role: AppRole; is_active: boolean }>
+    Array<{
+      id: string;
+      name: string;
+      role: AppRole;
+      is_active: boolean;
+      import_enabled: boolean;
+    }>
   >();
 
   for (const m of members || []) {
     const company = m.companies as
-      | { id: string; name: string }
-      | { id: string; name: string }[]
+      | { id: string; name: string; import_enabled?: boolean }
+      | { id: string; name: string; import_enabled?: boolean }[]
       | null;
     const c = Array.isArray(company) ? company[0] : company;
     if (!c) continue;
@@ -68,6 +80,7 @@ export async function listClients(): Promise<ClientListItem[]> {
       name: c.name,
       role: m.role as AppRole,
       is_active: Boolean(m.is_active),
+      import_enabled: Boolean(c.import_enabled),
     });
     byUser.set(m.user_id, list);
   }
@@ -79,6 +92,8 @@ export async function listClients(): Promise<ClientListItem[]> {
       banned: boolean;
       pos_enabled: boolean;
       pesticide_enabled: boolean;
+      customer_crops_enabled: boolean;
+      import_enabled: boolean;
     }
   >();
 
@@ -98,6 +113,11 @@ export async function listClients(): Promise<ClientListItem[]> {
         banned: Boolean(u.banned_until),
         pos_enabled: Boolean(appMeta.pos_enabled),
         pesticide_enabled: Boolean(appMeta.pesticide_enabled),
+        customer_crops_enabled:
+          typeof appMeta.customer_crops_enabled === "boolean"
+            ? appMeta.customer_crops_enabled
+            : Boolean(appMeta.pesticide_enabled),
+        import_enabled: Boolean(appMeta.import_enabled),
       });
     }
     if (data.users.length < perPage) break;
@@ -110,12 +130,21 @@ export async function listClients(): Promise<ClientListItem[]> {
     const companies = byUser.get(p.id) || [];
     const rawPos = (p as { pos_enabled?: unknown }).pos_enabled;
     const rawPest = (p as { pesticide_enabled?: unknown }).pesticide_enabled;
+    const rawCrops = (p as { customer_crops_enabled?: unknown })
+      .customer_crops_enabled;
+    const rawImp = (p as { import_enabled?: unknown }).import_enabled;
     const posEnabled =
       typeof rawPos === "boolean" ? rawPos : Boolean(auth?.pos_enabled);
     const pesticideEnabled =
       typeof rawPest === "boolean"
         ? rawPest
         : Boolean(auth?.pesticide_enabled);
+    const customerCropsEnabled =
+      typeof rawCrops === "boolean"
+        ? rawCrops
+        : Boolean(auth?.customer_crops_enabled ?? pesticideEnabled);
+    const importEnabled =
+      typeof rawImp === "boolean" ? rawImp : Boolean(auth?.import_enabled);
     return {
       id: p.id,
       email: auth?.email || "",
@@ -125,6 +154,8 @@ export async function listClients(): Promise<ClientListItem[]> {
       banned: auth?.banned || false,
       pos_enabled: posEnabled,
       pesticide_enabled: pesticideEnabled,
+      customer_crops_enabled: customerCropsEnabled,
+      import_enabled: importEnabled,
       created_at: p.created_at,
       company_count: companies.filter((c) => c.is_active).length,
       companies,
@@ -142,6 +173,8 @@ export async function createClientUser(input: {
   role?: AppRole;
   posEnabled?: boolean;
   pesticideEnabled?: boolean;
+  customerCropsEnabled?: boolean;
+  importEnabled?: boolean;
 }) {
   const admin = createAdminClient();
   const email = input.email.trim().toLowerCase();
@@ -149,6 +182,11 @@ export async function createClientUser(input: {
   const fullName = input.fullName.trim();
   const posEnabled = Boolean(input.posEnabled);
   const pesticideEnabled = Boolean(input.pesticideEnabled);
+  const customerCropsEnabled =
+    typeof input.customerCropsEnabled === "boolean"
+      ? input.customerCropsEnabled
+      : pesticideEnabled;
+  const importEnabled = Boolean(input.importEnabled);
 
   if (!email || !password || password.length < 8) {
     throw new Error("Email and password (min 8 chars) are required");
@@ -164,6 +202,8 @@ export async function createClientUser(input: {
       app_metadata: {
         pos_enabled: posEnabled,
         pesticide_enabled: pesticideEnabled,
+        customer_crops_enabled: customerCropsEnabled,
+        import_enabled: importEnabled,
       },
     });
 
@@ -187,6 +227,8 @@ export async function createClientUser(input: {
       ...baseProfileUpdate,
       pos_enabled: posEnabled,
       pesticide_enabled: pesticideEnabled,
+      customer_crops_enabled: customerCropsEnabled,
+      import_enabled: importEnabled,
     })
     .eq("id", userId);
 
@@ -239,6 +281,7 @@ export async function provisionTenant(input: {
     phone?: string;
     ntn?: string;
     warehouse?: string;
+    importEnabled?: boolean;
   }>;
   client: {
     email: string;
@@ -247,6 +290,8 @@ export async function provisionTenant(input: {
     phone?: string;
     posEnabled?: boolean;
     pesticideEnabled?: boolean;
+    customerCropsEnabled?: boolean;
+    importEnabled?: boolean;
   };
 }) {
   const admin = createAdminClient();
@@ -272,20 +317,35 @@ export async function provisionTenant(input: {
     const name = c.name.trim();
     if (!name) throw new Error("Company name is required");
 
-    const { data: company, error: companyError } = await admin
+    const baseCompanyInsert = {
+      organization_id: org.id,
+      name,
+      code: c.code?.trim() || null,
+      city: c.city?.trim() || null,
+      address: c.address?.trim() || null,
+      phone: c.phone?.trim() || null,
+      ntn: c.ntn?.trim() || null,
+      is_active: true,
+    };
+
+    let { data: company, error: companyError } = await admin
       .from("companies")
       .insert({
-        organization_id: org.id,
-        name,
-        code: c.code?.trim() || null,
-        city: c.city?.trim() || null,
-        address: c.address?.trim() || null,
-        phone: c.phone?.trim() || null,
-        ntn: c.ntn?.trim() || null,
-        is_active: true,
+        ...baseCompanyInsert,
+        import_enabled: Boolean(c.importEnabled),
       })
       .select("*")
       .single();
+
+    if (companyError && isMissingFeatureColumnError(companyError.message)) {
+      const retry = await admin
+        .from("companies")
+        .insert(baseCompanyInsert)
+        .select("*")
+        .single();
+      company = retry.data;
+      companyError = retry.error;
+    }
 
     if (companyError || !company) {
       throw new Error(companyError?.message || "Company create failed");
@@ -315,6 +375,11 @@ export async function provisionTenant(input: {
     role: "org_admin",
     posEnabled: Boolean(input.client.posEnabled),
     pesticideEnabled: Boolean(input.client.pesticideEnabled),
+    customerCropsEnabled:
+      typeof input.client.customerCropsEnabled === "boolean"
+        ? input.client.customerCropsEnabled
+        : Boolean(input.client.pesticideEnabled),
+    importEnabled: Boolean(input.client.importEnabled),
   });
 
   return {

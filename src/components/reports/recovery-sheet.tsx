@@ -127,7 +127,16 @@ function lastReceivedLabel(amount: number | null | undefined) {
 }
 
 function matchRow(r: RecoverySheetRow, term: string) {
-  return [r.party_code, r.name_en, r.city, r.route, r.head, r.last_sale_id]
+  return [
+    r.party_code,
+    r.name_en,
+    r.city,
+    r.route,
+    r.head,
+    r.last_sale_id,
+    r.harvest_season,
+    ...(r.crop_types || []),
+  ]
     .filter(Boolean)
     .some((v) => String(v).toLowerCase().includes(term));
 }
@@ -153,6 +162,7 @@ export function RecoverySheet({
   grand,
   canEdit = true,
   companyId,
+  cropsEnabled = false,
 }: {
   companyName: string;
   from: string;
@@ -165,6 +175,8 @@ export function RecoverySheet({
   companyId?: string;
   /** View / edit / delete last recovery on each shop row (online). */
   canEdit?: boolean;
+  /** Super Admin flag: display customer crops, season tags, and crop export columns. */
+  cropsEnabled?: boolean;
 }) {
   const router = useRouter();
   const { page, pageSize, isPending, setPage, setPageSize } =
@@ -187,6 +199,15 @@ export function RecoverySheet({
       { label: "Sector", value: r.sector },
       { label: "Acc ID", value: r.party_code },
       { label: "Customer", value: r.name_en },
+      ...(cropsEnabled
+        ? [
+            {
+              label: "Crops",
+              value: r.crop_types?.length ? r.crop_types.join(", ") : "—",
+            },
+            { label: "Harvest season", value: r.harvest_season || "—" },
+          ]
+        : []),
       { label: "Final bal.", value: balanceLabel(r.final_balance) },
       {
         label: "Last received",
@@ -276,6 +297,12 @@ export function RecoverySheet({
           Sector: s.sector,
           "Acc ID": r.party_code,
           "Customer name": r.name_en,
+          ...(cropsEnabled
+            ? {
+                Crops: r.crop_types?.length ? r.crop_types.join(", ") : "",
+                Season: r.harvest_season || "",
+              }
+            : {}),
           "Last received":
             r.last_received_amount != null && r.last_received_amount > 0.005
               ? Number(r.last_received_amount)
@@ -300,6 +327,7 @@ export function RecoverySheet({
       Sector: "TOTAL",
       "Acc ID": "",
       "Customer name": `${viewTotals.count} shops`,
+      ...(cropsEnabled ? { Crops: "", Season: "" } : {}),
       "Last received":
         viewTotals.lastReceivedTotal > 0.005
           ? Number(viewTotals.lastReceivedTotal.toFixed(2))
@@ -315,7 +343,7 @@ export function RecoverySheet({
     totalRow.Received = "";
     totalRow.Remarks = "";
     return [...rows, totalRow];
-  }, [filteredSections, hideSaleCols, viewTotals]);
+  }, [filteredSections, hideSaleCols, viewTotals, cropsEnabled]);
 
   const printed = printedAt ? formatPrintedAt(printedAt) : null;
 
@@ -343,7 +371,11 @@ export function RecoverySheet({
         <TableToolbar
           query={query}
           onQueryChange={setQuery}
-          placeholder="Search code, shop, sector..."
+          placeholder={
+            cropsEnabled
+              ? "Search code, shop, crop, season, sector..."
+              : "Search code, shop, sector..."
+          }
           resultCount={total}
           totalCount={totalRows}
           filters={
@@ -434,7 +466,26 @@ export function RecoverySheet({
                         className="recovery-balance-table__name"
                         title={r.name_en}
                       >
-                        {r.name_en}
+                        <div>{r.name_en}</div>
+                        {cropsEnabled &&
+                        ((r.crop_types && r.crop_types.length > 0) ||
+                          r.harvest_season) ? (
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            {(r.crop_types || []).map((crop) => (
+                              <span
+                                key={crop}
+                                className="rounded-full bg-emerald-50 px-1.5 py-0.2 text-[10px] font-medium text-emerald-800 ring-1 ring-emerald-200"
+                              >
+                                {crop}
+                              </span>
+                            ))}
+                            {r.harvest_season ? (
+                              <span className="rounded-full bg-amber-50 px-1.5 py-0.2 text-[10px] font-medium text-amber-800 ring-1 ring-amber-200">
+                                {r.harvest_season}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </td>
                       <td
                         className="recovery-balance-table__received"
@@ -708,7 +759,14 @@ export function RecoverySheet({
                       <tr key={r.party_id}>
                         <td>{r.party_code}</td>
                         <td className="recovery-sheet__name" title={r.name_en}>
-                          {r.name_en}
+                          <span>{r.name_en}</span>
+                          {cropsEnabled &&
+                          r.crop_types &&
+                          r.crop_types.length > 0 ? (
+                            <span className="ml-1 text-[9px] text-slate-600">
+                              ({r.crop_types.join(", ")})
+                            </span>
+                          ) : null}
                         </td>
                         <td className="recovery-sheet__received">
                           {lastReceivedLabel(r.last_received_amount)}

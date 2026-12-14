@@ -27,12 +27,14 @@ export function CustomerShopsDashboard({
   initialOffline = false,
   canEdit = false,
   canInactivate = false,
+  canImport = false,
 }: {
   company: Company;
   initialData?: PartyListResult | null;
   initialOffline?: boolean;
   canEdit?: boolean;
   canInactivate?: boolean;
+  canImport?: boolean;
 }) {
   const { q, isPending, setPage, setPageSize, setQuery } = useUrlTableState();
   const search = useSearchInput(q, setQuery);
@@ -85,19 +87,21 @@ export function CustomerShopsDashboard({
         actions={
           canEdit ? (
             <div className="flex gap-2">
-              <CreateDialogButton
-                label="Import from file"
-                title="Import customers from file"
-                description="Upload CSV or Excel file to create multiple customers at once"
-                size="lg"
-                icon={Upload}
-              >
-                <ImportCustomersDialog
-                  companyId={company.id}
-                  organizationId={company.organization_id}
-                  onDone={refetch}
-                />
-              </CreateDialogButton>
+              {canImport ? (
+                <CreateDialogButton
+                  label="Import from file"
+                  title="Import customers from file"
+                  description="Upload CSV or Excel file to create multiple customers at once"
+                  size="lg"
+                  icon={Upload}
+                >
+                  <ImportCustomersDialog
+                    companyId={company.id}
+                    organizationId={company.organization_id}
+                    onDone={refetch}
+                  />
+                </CreateDialogButton>
+              ) : null}
               <CreateDialogButton
                 label="Add customer"
                 title="Add customer"

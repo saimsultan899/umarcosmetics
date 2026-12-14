@@ -93,6 +93,9 @@ export function usePartiesList({
         const cityOptions = distinctSorted(allParties.map((p) => p.city || p.head));
         const sectorOptions = distinctSorted(allParties.map((p) => p.route));
         const headOptions = distinctSorted(allParties.map((p) => p.head || p.city));
+        const cropOptions = distinctSorted(
+          allParties.flatMap((p) => p.crop_types || []),
+        );
 
         const q = (searchParams.get("q") || "").toLowerCase().trim();
         const rawView = fixedSubtype ? "trading" : searchParams.get("view");
@@ -103,6 +106,8 @@ export function usePartiesList({
         const cityFilter = searchParams.get("city") || "";
         const sectorFilter = searchParams.get("sector") || "";
         const headFilter = searchParams.get("head") || "";
+        const cropFilter = searchParams.get("crop") || "";
+        const seasonFilter = searchParams.get("season") || "";
 
         const paginationParams = parsePaginationParams(spRecord);
 
@@ -134,10 +139,23 @@ export function usePartiesList({
           if (cityFilter && !same(p.city, cityFilter) && !same(p.head, cityFilter)) return false;
           if (sectorFilter && !same(p.route, sectorFilter)) return false;
           if (headFilter && !same(p.head, headFilter)) return false;
+          if (
+            cropFilter &&
+            !(p.crop_types || []).some((c) => same(c, cropFilter))
+          ) {
+            return false;
+          }
+          if (
+            seasonFilter &&
+            !same(p.harvest_season, seasonFilter) &&
+            !same(p.harvest_season, "Both")
+          ) {
+            return false;
+          }
 
           // Search query
           if (q) {
-            const haystack = `${p.party_code || ""} ${p.name_en || ""} ${p.name_ur || ""} ${p.city || ""} ${p.route || ""} ${p.head || ""} ${p.mobile || ""} ${p.phone || ""}`.toLowerCase();
+            const haystack = `${p.party_code || ""} ${p.name_en || ""} ${p.name_ur || ""} ${p.city || ""} ${p.route || ""} ${p.head || ""} ${p.mobile || ""} ${p.phone || ""} ${(p.crop_types || []).join(" ")} ${p.harvest_season || ""}`.toLowerCase();
             if (!haystack.includes(q)) return false;
           }
 
@@ -201,6 +219,7 @@ export function usePartiesList({
           cityOptions,
           sectorOptions,
           headOptions,
+          cropOptions,
         });
       } catch (err) {
         console.error("Failed to load offline parties list:", err);
