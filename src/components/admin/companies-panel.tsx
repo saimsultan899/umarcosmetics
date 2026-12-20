@@ -131,6 +131,12 @@ export function CompaniesPanel({
                       label: "Bulk Import",
                       value: c.import_enabled ? "Enabled" : "Disabled",
                     },
+                    {
+                      label: "Carton Trade Format",
+                      value: c.carton_trade_format_enabled
+                        ? "Enabled"
+                        : "Disabled",
+                    },
                   ];
                   return (
                     <tr
@@ -170,6 +176,11 @@ export function CompaniesPanel({
                           {c.import_enabled ? (
                             <span className="rounded-full bg-violet-50 px-2 py-1 text-xs font-semibold uppercase text-violet-700">
                               Import
+                            </span>
+                          ) : null}
+                          {c.carton_trade_format_enabled ? (
+                            <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold uppercase text-amber-800">
+                              Carton Trade
                             </span>
                           ) : null}
                         </div>

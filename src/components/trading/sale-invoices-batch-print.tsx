@@ -133,6 +133,10 @@ export function SaleInvoicesBatchPrint({
             subtotal={inv.subtotal}
             tradeDiscount={inv.tradeDiscount}
             extraDiscount={inv.extraDiscount}
+            dmLessPct={inv.dmLessPct}
+            dmLessAmount={inv.dmLessAmount}
+            freightAmount={inv.freightAmount}
+            cartonTradeFormat={inv.cartonTradeFormat}
             billAmount={inv.billAmount}
             paid={inv.paid}
             paymentType={inv.paymentType}

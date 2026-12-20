@@ -44,6 +44,8 @@ export function ProvisionWizard() {
   const [pesticideEnabled, setPesticideEnabled] = useState(false);
   const [customerCropsEnabled, setCustomerCropsEnabled] = useState(false);
   const [importEnabled, setImportEnabled] = useState(false);
+  const [cartonTradeFormatEnabled, setCartonTradeFormatEnabled] =
+    useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -80,6 +82,7 @@ export function ProvisionWizard() {
             phone: c.phone || undefined,
             warehouse: c.warehouse || "MAIN",
             importEnabled,
+            cartonTradeFormatEnabled,
           })),
           client: {
             email,
@@ -90,6 +93,7 @@ export function ProvisionWizard() {
             pesticideEnabled,
             customerCropsEnabled,
             importEnabled,
+            cartonTradeFormatEnabled,
           },
         }),
       });
@@ -399,6 +403,26 @@ export function ProvisionWizard() {
                 </div>
               </label>
             </div>
+            <div className="sm:col-span-2">
+              <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+                  checked={cartonTradeFormatEnabled}
+                  onChange={(e) => setCartonTradeFormatEnabled(e.target.checked)}
+                />
+                <div>
+                  <p className="font-medium text-[var(--ink)]">
+                    Enable Carton Trade Invoice Format (CTN + T.O % + D.M Less + Freight)
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">
+                    Special format: shows CTN &amp; QTY (PC) together, CTN Amount,
+                    T.O %, compounded Trade Less %, D.M Less, Freight, and Customer
+                    Incentive.
+                  </p>
+                </div>
+              </label>
+            </div>
           </div>
         ) : null}
 
@@ -431,6 +455,10 @@ export function ProvisionWizard() {
             <p>
               <span className="text-[var(--muted)]">Bulk Import access:</span>{" "}
               <strong>{importEnabled ? "Enabled" : "Not enabled"}</strong>
+            </p>
+            <p>
+              <span className="text-[var(--muted)]">Carton Trade Format:</span>{" "}
+              <strong>{cartonTradeFormatEnabled ? "Enabled" : "Not enabled"}</strong>
             </p>
             <p className="text-xs text-[var(--muted)]">
               Owner will be org admin on every company listed above. Same email

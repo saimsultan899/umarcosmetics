@@ -244,9 +244,12 @@ export function OfflineDocumentDetail({
         product_code: (item.product_code as string) || null,
         product_name: String(item.product_name || "Line"),
         qty,
+        packing: Number(item.packing_snapshot || item.packing || 1) || 1,
         bonus: Number(item.bonus_qty || item.bonus || 0) || undefined,
         scheme: (item.scheme as string) || null,
         tradePrice,
+        toPct: Number(item.to_pct || 0) || 0,
+        toAmount: Number(item.to_amount || 0) || 0,
         discount,
         amount,
       };
@@ -316,6 +319,9 @@ export function OfflineDocumentDetail({
     const subtotal = Number(doc.subtotal ?? payload.subtotal ?? 0);
     const tradeDiscount = Number(doc.discount_total ?? payload.discount_total ?? 0);
     const extraDiscount = Number(doc.extra_discount ?? payload.extra_discount ?? 0);
+    const dmLessPct = Number(doc.dm_less_pct ?? payload.dm_less_pct ?? 0);
+    const dmLessAmount = Number(doc.dm_less_amount ?? payload.dm_less_amount ?? 0);
+    const freightAmount = Number(doc.freight_amount ?? payload.freight_amount ?? 0);
     const total = Number(
       doc.grand_total ?? payload.grand_total ?? doc.amount ?? 0,
     );
@@ -337,6 +343,9 @@ export function OfflineDocumentDetail({
       subtotal,
       tradeDiscount,
       extraDiscount,
+      dmLessPct,
+      dmLessAmount,
+      freightAmount,
       total,
       paid,
       paymentType,
@@ -441,6 +450,14 @@ export function OfflineDocumentDetail({
           subtotal={view.subtotal || view.total}
           tradeDiscount={view.tradeDiscount}
           extraDiscount={view.extraDiscount}
+          dmLessPct={view.dmLessPct}
+          dmLessAmount={view.dmLessAmount}
+          freightAmount={view.freightAmount}
+          cartonTradeFormat={Boolean(
+            view.dmLessAmount > 0 ||
+              view.freightAmount > 0 ||
+              saleInvoiceLines.some((l) => (l.toPct || 0) > 0),
+          )}
           billAmount={view.total}
           paid={view.paid}
           paymentType={view.paymentType}

@@ -73,6 +73,11 @@ export function GatePassPrint({
 }) {
   const router = useRouter();
   const totalQty = lines.reduce((s, l) => s + Number(l.qty || 0), 0);
+  const hasCartonLines = lines.some((l) => Number(l.packing || 0) > 1);
+  const totalCartons = lines.reduce((s, l) => {
+    const p = Number(l.packing || 0);
+    return p > 1 ? s + Number(l.qty || 0) / p : s;
+  }, 0);
 
   useEffect(() => {
     installDesktopPrint();
@@ -238,12 +243,14 @@ export function GatePassPrint({
             })}
             <tr>
               <td colSpan={2} className="num" style={{ fontWeight: 700 }}>
-                Total qty
+                Total qty / cartons
               </td>
               <td className="num" style={{ fontWeight: 700 }}>
                 {formatNumber(totalQty, 2)}
               </td>
-              <td />
+              <td className="ctr" style={{ fontWeight: 700 }}>
+                {hasCartonLines ? formatNumber(totalCartons, 2) : "—"}
+              </td>
             </tr>
           </tbody>
         </table>

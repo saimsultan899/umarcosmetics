@@ -19,31 +19,38 @@ export async function PATCH(request: Request, { params }: Params) {
   try {
     const body = (await request.json()) as {
       importEnabled?: boolean;
+      cartonTradeFormatEnabled?: boolean;
     };
 
-    if (typeof body.importEnabled !== "boolean") {
+    const patch: Record<string, unknown> = {};
+    if (typeof body.importEnabled === "boolean") {
+      patch.import_enabled = body.importEnabled;
+    }
+    if (typeof body.cartonTradeFormatEnabled === "boolean") {
+      patch.carton_trade_format_enabled = body.cartonTradeFormatEnabled;
+    }
+
+    if (!Object.keys(patch).length) {
       return NextResponse.json(
-        { error: "importEnabled boolean is required" },
+        { error: "No company flags provided" },
         { status: 400 },
       );
     }
 
     const admin = createAdminClient();
-    const { error } = await admin
-      .from("companies")
-      .update({ import_enabled: body.importEnabled })
-      .eq("id", id);
+    const { error } = await admin.from("companies").update(patch).eq("id", id);
 
     if (error) {
+      const msg = error.message.toLowerCase();
       if (
-        error.message.toLowerCase().includes("import_enabled") &&
-        (error.message.toLowerCase().includes("column") ||
-          error.message.toLowerCase().includes("schema cache"))
+        (msg.includes("import_enabled") ||
+          msg.includes("carton_trade_format_enabled")) &&
+        (msg.includes("column") || msg.includes("schema cache"))
       ) {
         return NextResponse.json(
           {
             error:
-              "Database migration required: please apply 20261213230000_super_admin_import_permissions.sql in Supabase first.",
+              "Database migration required: please apply the latest migration in Supabase first.",
           },
           { status: 400 },
         );
@@ -51,7 +58,7 @@ export async function PATCH(request: Request, { params }: Params) {
       throw new Error(error.message);
     }
 
-    return NextResponse.json({ ok: true, importEnabled: body.importEnabled });
+    return NextResponse.json({ ok: true, ...patch });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Update failed" },

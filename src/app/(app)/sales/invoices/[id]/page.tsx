@@ -1,6 +1,6 @@
 import { CancelDocumentButton } from "@/components/trading/cancel-document-button";
 import { SaleInvoicePrint } from "@/components/trading/sale-invoice-print";
-import { requireCompanyContext } from "@/lib/auth";
+import { hasCartonTradeFormatAccess, requireCompanyContext } from "@/lib/auth";
 import { loadSaleInvoicePrintData } from "@/lib/trading/load-sale-invoice-print";
 import { notFound } from "next/navigation";
 
@@ -14,7 +14,8 @@ export default async function SaleInvoiceDetailPage({
   const { id } = await params;
   const sp = await searchParams;
   const autoPrint = sp.print === "1" || sp.print === "true";
-  const { supabase, company, offline } = await requireCompanyContext();
+  const { supabase, company, profile, user, offline } = await requireCompanyContext();
+  const cartonTradeFormat = hasCartonTradeFormatAccess(profile, user, company);
 
   if (offline) {
     const { renderOfflineDocument } = await import(
@@ -42,6 +43,7 @@ export default async function SaleInvoiceDetailPage({
     organizationName: orgRow?.name ?? null,
     invoiceId: id,
     preparedByFallback: company.prepared_by?.trim() || null,
+    cartonTradeFormat,
   });
 
   if (!invoice) notFound();
@@ -73,6 +75,10 @@ export default async function SaleInvoiceDetailPage({
         subtotal={invoice.subtotal}
         tradeDiscount={invoice.tradeDiscount}
         extraDiscount={invoice.extraDiscount}
+        dmLessPct={invoice.dmLessPct}
+        dmLessAmount={invoice.dmLessAmount}
+        freightAmount={invoice.freightAmount}
+        cartonTradeFormat={invoice.cartonTradeFormat}
         billAmount={invoice.billAmount}
         paid={invoice.paid}
         paymentType={invoice.paymentType}

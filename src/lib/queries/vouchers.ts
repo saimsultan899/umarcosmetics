@@ -14,6 +14,7 @@ export type VoucherRow = {
   voucher_date: string;
   total_amount: number;
   narration: string | null;
+  paymentMethod?: string | null;
   /** Customers on the voucher (cash receipt list). Short when many shops. */
   partyLabel?: string;
   /** Full customer list for hover / view. */
@@ -286,7 +287,7 @@ export async function fetchVoucherList(
     .select(
       // Hint party_id / debit_party_id / credit_party_id FKs — voucher_lines has multiple FKs to parties,
       // so bare `parties(...)` makes PostgREST reject the query.
-      "id, voucher_no, voucher_date, total_amount, narration, salesman_id, salesman:salesmen!vouchers_salesman_id_fkey(full_name), voucher_lines(party_id, debit_party_id, credit_party_id, parties!voucher_lines_party_id_fkey(party_code, name_en, route), debit_party:parties!voucher_lines_debit_party_id_fkey(party_code, name_en), credit_party:parties!voucher_lines_credit_party_id_fkey(party_code, name_en))",
+      "id, voucher_no, voucher_date, total_amount, narration, payment_method, salesman_id, salesman:salesmen!vouchers_salesman_id_fkey(full_name), voucher_lines(party_id, debit_party_id, credit_party_id, parties!voucher_lines_party_id_fkey(party_code, name_en, route), debit_party:parties!voucher_lines_debit_party_id_fkey(party_code, name_en), credit_party:parties!voucher_lines_credit_party_id_fkey(party_code, name_en))",
       { count: "exact" },
     )
     .eq("company_id", companyId)
@@ -325,6 +326,7 @@ export async function fetchVoucherList(
       voucher_date: string;
       total_amount: number;
       narration: string | null;
+      payment_method?: string | null;
       salesman_id?: string | null;
       salesman?: { full_name?: string | null } | { full_name?: string | null }[] | null;
       voucher_lines?: Array<{
@@ -345,6 +347,7 @@ export async function fetchVoucherList(
       voucher_date: record.voucher_date,
       total_amount: Number(record.total_amount || 0),
       narration: record.narration,
+      paymentMethod: record.payment_method || null,
       salesmanId: record.salesman_id || null,
       salesmanName: salesmanRow?.full_name || null,
       partyLabel: labels.partyLabel,

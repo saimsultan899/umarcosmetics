@@ -22,6 +22,7 @@ export async function POST(request: Request) {
         ntn?: string;
         warehouse?: string;
         importEnabled?: boolean;
+        cartonTradeFormatEnabled?: boolean;
       }>;
       client?: {
         email: string;
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
         pesticideEnabled?: boolean;
         customerCropsEnabled?: boolean;
         importEnabled?: boolean;
+        cartonTradeFormatEnabled?: boolean;
       };
     };
 

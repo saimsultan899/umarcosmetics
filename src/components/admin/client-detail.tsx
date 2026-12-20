@@ -41,7 +41,13 @@ export function ClientDetailPanel({
   const [importEnabled, setImportEnabled] = useState(
     Boolean(client.import_enabled),
   );
+  const [cartonTradeFormatEnabled, setCartonTradeFormatEnabled] = useState(
+    Boolean(client.carton_trade_format_enabled),
+  );
   const [companyImportOverrides, setCompanyImportOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [companyFormatOverrides, setCompanyFormatOverrides] = useState<
     Record<string, boolean>
   >({});
   const [companyId, setCompanyId] = useState("");
@@ -68,6 +74,7 @@ export function ClientDetailPanel({
           pesticideEnabled,
           customerCropsEnabled,
           importEnabled,
+          cartonTradeFormatEnabled,
         }),
       });
       const data = await res.json();
@@ -230,6 +237,63 @@ export function ClientDetailPanel({
       router.refresh();
     } catch (err) {
       setCompanyImportOverrides((prev) => ({
+        ...prev,
+        [targetCompanyId]: !next,
+      }));
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function toggleCartonTradeFormatAccess(next: boolean) {
+    setCartonTradeFormatEnabled(next);
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/clients/${client.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cartonTradeFormatEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Carton Trade Invoice Format enabled for this user"
+          : "Carton Trade Invoice Format disabled for this user",
+      );
+      router.refresh();
+    } catch (err) {
+      setCartonTradeFormatEnabled(!next);
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function toggleCompanyFormatAccess(targetCompanyId: string, next: boolean) {
+    setCompanyFormatOverrides((prev) => ({ ...prev, [targetCompanyId]: next }));
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/super-admin/companies/${targetCompanyId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cartonTradeFormatEnabled: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setMessage(
+        next
+          ? "Carton Trade Invoice Format enabled for company"
+          : "Carton Trade Invoice Format disabled for company",
+      );
+      router.refresh();
+    } catch (err) {
+      setCompanyFormatOverrides((prev) => ({
         ...prev,
         [targetCompanyId]: !next,
       }));
@@ -553,6 +617,26 @@ export function ClientDetailPanel({
             onChange={(e) => void toggleImportAccess(e.target.checked)}
           />
         </label>
+
+        <label className="flex items-start justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-sm cursor-pointer">
+          <div>
+            <p className="font-medium text-[var(--ink)]">
+              Carton Trade Invoice Format (CTN + T.O % + D.M Less + Freight)
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Exceptional format: shows CTN &amp; QTY (PC) together, CTN Amount,
+              T.O %, compounded Trade Less %, D.M Less, Freight, and Customer
+              Incentive.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]"
+            checked={cartonTradeFormatEnabled}
+            disabled={loading}
+            onChange={(e) => void toggleCartonTradeFormatAccess(e.target.checked)}
+          />
+        </label>
       </div>
 
       <form onSubmit={resetPassword} className="panel space-y-3 p-5">
@@ -587,6 +671,12 @@ export function ClientDetailPanel({
               const companyImp =
                 companyImportOverrides[c.id] ??
                 Boolean(c.import_enabled ?? match?.import_enabled);
+              const companyFmt =
+                companyFormatOverrides[c.id] ??
+                Boolean(
+                  c.carton_trade_format_enabled ??
+                    match?.carton_trade_format_enabled,
+                );
               return (
                 <div
                   key={c.id}
@@ -611,6 +701,18 @@ export function ClientDetailPanel({
                         }
                       />
                       <span>Company Import</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 accent-[var(--brand)]"
+                        checked={companyFmt}
+                        disabled={loading}
+                        onChange={(e) =>
+                          void toggleCompanyFormatAccess(c.id, e.target.checked)
+                        }
+                      />
+                      <span>Carton Trade Format</span>
                     </label>
                     <Button
                       type="button"

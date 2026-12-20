@@ -17,6 +17,7 @@ export type VerifiedAuthUser = {
   pesticideEnabled?: boolean;
   customerCropsEnabled?: boolean;
   importEnabled?: boolean;
+  cartonTradeFormatEnabled?: boolean;
 };
 
 function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
@@ -46,6 +47,10 @@ function fromClaims(claims: Record<string, unknown>): VerifiedAuthUser {
     importEnabled:
       typeof appMeta?.import_enabled === "boolean"
         ? appMeta.import_enabled
+        : undefined,
+    cartonTradeFormatEnabled:
+      typeof appMeta?.carton_trade_format_enabled === "boolean"
+        ? appMeta.carton_trade_format_enabled
         : undefined,
   };
 }

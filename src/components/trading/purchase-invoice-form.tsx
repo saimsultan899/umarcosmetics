@@ -58,6 +58,7 @@ export function PurchaseInvoiceForm({
   parties,
   products,
   warehouses,
+  cartonTradeFormat = false,
   editing,
   onDone,
 }: {
@@ -66,6 +67,7 @@ export function PurchaseInvoiceForm({
   parties: Party[];
   products: Product[];
   warehouses: Warehouse[];
+  cartonTradeFormat?: boolean;
   editing?: PurchaseInvoiceEdit;
   onDone?: () => void;
 }) {
@@ -536,6 +538,7 @@ export function PurchaseInvoiceForm({
         warehouseId={warehouseId}
         warehouses={warehouses}
         filterByWarehouse
+        dualCartonQty={cartonTradeFormat}
         onAutoPickWarehouse={changeWarehouse}
         extraDiscount={extraDiscount}
         onExtraDiscountChange={setExtraDiscount}

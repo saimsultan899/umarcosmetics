@@ -189,6 +189,12 @@ export function PrintDocument({
     (sum, line) => sum + Number(line.qty || 0) + Number(line.bonus || 0),
     0,
   );
+  const hasCartonLines = lines.some((l) => Number(l.packing || 0) > 1);
+  const totalCartons = lines.reduce((sum, line) => {
+    const p = Number(line.packing || 0);
+    if (!(p > 1)) return sum;
+    return sum + (Number(line.qty || 0) + Number(line.bonus || 0)) / p;
+  }, 0);
   const hasRate = lines.some((l) => l.rate != null);
   /** Show Disc. column whenever any line includes a discount field (incl. 0). */
   const hasDiscount = lines.some((l) => l.discount != null);
@@ -487,6 +493,12 @@ export function PrintDocument({
                           <span>Total qty</span>
                           <span>{formatNumber(totalQty, 0)}</span>
                         </div>
+                        {hasCartonLines ? (
+                          <div className="si-row">
+                            <span>Total cartons</span>
+                            <span>{formatNumber(totalCartons, 2)}</span>
+                          </div>
+                        ) : null}
                       </>
                     ) : null}
                     {totals?.map((t, i) => {

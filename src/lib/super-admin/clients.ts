@@ -13,6 +13,7 @@ export type ClientListItem = {
   pesticide_enabled: boolean;
   customer_crops_enabled: boolean;
   import_enabled: boolean;
+  carton_trade_format_enabled: boolean;
   created_at: string;
   company_count: number;
   companies: Array<{
@@ -21,6 +22,7 @@ export type ClientListItem = {
     role: AppRole;
     is_active: boolean;
     import_enabled: boolean;
+    carton_trade_format_enabled: boolean;
   }>;
 };
 
@@ -30,7 +32,8 @@ function isMissingFeatureColumnError(message: string | undefined) {
     (m.includes("pos_enabled") ||
       m.includes("pesticide_enabled") ||
       m.includes("customer_crops_enabled") ||
-      m.includes("import_enabled")) &&
+      m.includes("import_enabled") ||
+      m.includes("carton_trade_format_enabled")) &&
     (m.includes("column") || m.includes("schema cache"))
   );
 }
@@ -64,13 +67,24 @@ export async function listClients(): Promise<ClientListItem[]> {
       role: AppRole;
       is_active: boolean;
       import_enabled: boolean;
+      carton_trade_format_enabled: boolean;
     }>
   >();
 
   for (const m of members || []) {
     const company = m.companies as
-      | { id: string; name: string; import_enabled?: boolean }
-      | { id: string; name: string; import_enabled?: boolean }[]
+      | {
+          id: string;
+          name: string;
+          import_enabled?: boolean;
+          carton_trade_format_enabled?: boolean;
+        }
+      | {
+          id: string;
+          name: string;
+          import_enabled?: boolean;
+          carton_trade_format_enabled?: boolean;
+        }[]
       | null;
     const c = Array.isArray(company) ? company[0] : company;
     if (!c) continue;
@@ -81,6 +95,7 @@ export async function listClients(): Promise<ClientListItem[]> {
       role: m.role as AppRole,
       is_active: Boolean(m.is_active),
       import_enabled: Boolean(c.import_enabled),
+      carton_trade_format_enabled: Boolean(c.carton_trade_format_enabled),
     });
     byUser.set(m.user_id, list);
   }
@@ -94,6 +109,7 @@ export async function listClients(): Promise<ClientListItem[]> {
       pesticide_enabled: boolean;
       customer_crops_enabled: boolean;
       import_enabled: boolean;
+      carton_trade_format_enabled: boolean;
     }
   >();
 
@@ -118,6 +134,9 @@ export async function listClients(): Promise<ClientListItem[]> {
             ? appMeta.customer_crops_enabled
             : Boolean(appMeta.pesticide_enabled),
         import_enabled: Boolean(appMeta.import_enabled),
+        carton_trade_format_enabled: Boolean(
+          appMeta.carton_trade_format_enabled,
+        ),
       });
     }
     if (data.users.length < perPage) break;
@@ -133,6 +152,8 @@ export async function listClients(): Promise<ClientListItem[]> {
     const rawCrops = (p as { customer_crops_enabled?: unknown })
       .customer_crops_enabled;
     const rawImp = (p as { import_enabled?: unknown }).import_enabled;
+    const rawCarton = (p as { carton_trade_format_enabled?: unknown })
+      .carton_trade_format_enabled;
     const posEnabled =
       typeof rawPos === "boolean" ? rawPos : Boolean(auth?.pos_enabled);
     const pesticideEnabled =
@@ -145,6 +166,10 @@ export async function listClients(): Promise<ClientListItem[]> {
         : Boolean(auth?.customer_crops_enabled ?? pesticideEnabled);
     const importEnabled =
       typeof rawImp === "boolean" ? rawImp : Boolean(auth?.import_enabled);
+    const cartonTradeFormatEnabled =
+      typeof rawCarton === "boolean"
+        ? rawCarton
+        : Boolean(auth?.carton_trade_format_enabled);
     return {
       id: p.id,
       email: auth?.email || "",
@@ -156,6 +181,7 @@ export async function listClients(): Promise<ClientListItem[]> {
       pesticide_enabled: pesticideEnabled,
       customer_crops_enabled: customerCropsEnabled,
       import_enabled: importEnabled,
+      carton_trade_format_enabled: cartonTradeFormatEnabled,
       created_at: p.created_at,
       company_count: companies.filter((c) => c.is_active).length,
       companies,
@@ -175,6 +201,7 @@ export async function createClientUser(input: {
   pesticideEnabled?: boolean;
   customerCropsEnabled?: boolean;
   importEnabled?: boolean;
+  cartonTradeFormatEnabled?: boolean;
 }) {
   const admin = createAdminClient();
   const email = input.email.trim().toLowerCase();
@@ -187,6 +214,7 @@ export async function createClientUser(input: {
       ? input.customerCropsEnabled
       : pesticideEnabled;
   const importEnabled = Boolean(input.importEnabled);
+  const cartonTradeFormatEnabled = Boolean(input.cartonTradeFormatEnabled);
 
   if (!email || !password || password.length < 8) {
     throw new Error("Email and password (min 8 chars) are required");
@@ -204,6 +232,7 @@ export async function createClientUser(input: {
         pesticide_enabled: pesticideEnabled,
         customer_crops_enabled: customerCropsEnabled,
         import_enabled: importEnabled,
+        carton_trade_format_enabled: cartonTradeFormatEnabled,
       },
     });
 
@@ -229,6 +258,7 @@ export async function createClientUser(input: {
       pesticide_enabled: pesticideEnabled,
       customer_crops_enabled: customerCropsEnabled,
       import_enabled: importEnabled,
+      carton_trade_format_enabled: cartonTradeFormatEnabled,
     })
     .eq("id", userId);
 
@@ -282,6 +312,7 @@ export async function provisionTenant(input: {
     ntn?: string;
     warehouse?: string;
     importEnabled?: boolean;
+    cartonTradeFormatEnabled?: boolean;
   }>;
   client: {
     email: string;
@@ -292,6 +323,7 @@ export async function provisionTenant(input: {
     pesticideEnabled?: boolean;
     customerCropsEnabled?: boolean;
     importEnabled?: boolean;
+    cartonTradeFormatEnabled?: boolean;
   };
 }) {
   const admin = createAdminClient();
@@ -333,6 +365,7 @@ export async function provisionTenant(input: {
       .insert({
         ...baseCompanyInsert,
         import_enabled: Boolean(c.importEnabled),
+        carton_trade_format_enabled: Boolean(c.cartonTradeFormatEnabled),
       })
       .select("*")
       .single();
@@ -380,6 +413,7 @@ export async function provisionTenant(input: {
         ? input.client.customerCropsEnabled
         : Boolean(input.client.pesticideEnabled),
     importEnabled: Boolean(input.client.importEnabled),
+    cartonTradeFormatEnabled: Boolean(input.client.cartonTradeFormatEnabled),
   });
 
   return {

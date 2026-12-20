@@ -212,6 +212,8 @@ export async function buildLocalCashDesk(
       ? (row.voucher_lines as Array<Record<string, unknown>>)
       : [];
     if (type === "CR" || type === "RECOVERY" || type === "CASH_RECEIPT") {
+      const method = String(row.payment_method || "cash").toLowerCase();
+      if (method !== "cash") continue;
       if (lines.length) {
         for (const line of lines) {
           const amount = num(line.amount);
@@ -296,10 +298,10 @@ export async function buildLocalCashDesk(
     const person = move.lender_id ? lenders.get(move.lender_id)?.name : "";
     let title = "Cash";
     if (move.kind === "opening") title = "Opening cash";
-    else if (move.kind === "person_borrow") title = `Borrowed from ${person || "a person"}`;
+    else if (move.kind === "person_borrow") title = `Transferred from ${person || "a person"}`;
     else if (move.kind === "person_repay") title = `Returned to ${person || "a person"}`;
     else if (move.kind === "company_borrow")
-      title = move.direction === "in" ? "Borrowed from a company" : "Lent to a company";
+      title = move.direction === "in" ? "Transferred from a company" : "Transferred to a company";
     else if (move.kind === "company_repay")
       title = move.direction === "out" ? "Returned to a company" : "Received back from a company";
     events.push({

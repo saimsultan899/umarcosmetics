@@ -108,6 +108,11 @@ export function ClientsPanel({
                             Import
                           </span>
                         ) : null}
+                        {c.carton_trade_format_enabled ? (
+                          <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold uppercase text-amber-800">
+                            Carton Trade
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     <td className="text-right">

@@ -2,7 +2,7 @@ import { DocumentListTable } from "@/components/tables/document-list-table";
 import { OfflineTradingListPage } from "@/components/offline/offline-trading-list";
 import { PurchaseInvoiceCreateButton } from "@/components/trading/lazy-invoice-create";
 import { PageHeading } from "@/components/ui/create-dialog";
-import { requireCompanyContext } from "@/lib/auth";
+import { hasCartonTradeFormatAccess, requireCompanyContext } from "@/lib/auth";
 import {
   documentListConfigs,
   fetchDocumentList,
@@ -15,7 +15,8 @@ export default async function PurchaseInvoicesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const { company, supabase, offline } = await requireCompanyContext();
+  const { company, profile, user, supabase, offline } = await requireCompanyContext();
+  const cartonTradeFormat = hasCartonTradeFormatAccess(profile, user, company);
 
   if (offline) {
     return (
@@ -23,6 +24,7 @@ export default async function PurchaseInvoicesPage({
         kind="purchase"
         companyId={company.id}
         organizationId={company.organization_id}
+        cartonTradeFormat={cartonTradeFormat}
       />
     );
   }
@@ -50,7 +52,12 @@ export default async function PurchaseInvoicesPage({
       <PageHeading
         title="Purchase Invoice"
         description="Receive stock from vendors into a company."
-        actions={<PurchaseInvoiceCreateButton company={company} />}
+        actions={
+          <PurchaseInvoiceCreateButton
+            company={company}
+            cartonTradeFormat={cartonTradeFormat}
+          />
+        }
       />
 
       <DocumentListTable

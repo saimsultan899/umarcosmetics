@@ -36,6 +36,9 @@ export function CompanyAdminForm({
   const [importEnabled, setImportEnabled] = useState(
     Boolean(initial?.import_enabled),
   );
+  const [cartonTradeFormatEnabled, setCartonTradeFormatEnabled] = useState(
+    Boolean(initial?.carton_trade_format_enabled),
+  );
   const [warehouse, setWarehouse] = useState("MAIN");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,16 +81,19 @@ export function CompanyAdminForm({
           return;
         }
       }
-      if (importEnabled !== Boolean(initial.import_enabled)) {
+      if (
+        importEnabled !== Boolean(initial.import_enabled) ||
+        cartonTradeFormatEnabled !== Boolean(initial.carton_trade_format_enabled)
+      ) {
         const impRes = await fetch(`/api/super-admin/companies/${initial.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ importEnabled }),
+          body: JSON.stringify({ importEnabled, cartonTradeFormatEnabled }),
         });
         const impData = await impRes.json().catch(() => ({}));
         if (!impRes.ok) {
           setLoading(false);
-          setError(impData.error || "Failed to update Bulk Import setting");
+          setError(impData.error || "Failed to update company feature flags");
           return;
         }
       }
@@ -117,13 +123,13 @@ export function CompanyAdminForm({
         setError(rpcError.message);
         return;
       }
-      if (importEnabled && createdId) {
+      if ((importEnabled || cartonTradeFormatEnabled) && createdId) {
         const impRes = await fetch(
           `/api/super-admin/companies/${String(createdId)}`,
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ importEnabled: true }),
+            body: JSON.stringify({ importEnabled, cartonTradeFormatEnabled }),
           },
         );
         const impData = await impRes.json().catch(() => ({}));
@@ -232,6 +238,24 @@ export function CompanyAdminForm({
           <p className="text-xs text-[var(--muted)]">
             Allows authorized editors in this company to bulk-import Products,
             Customers, and Stock Companies from CSV/Excel files.
+          </p>
+        </div>
+      </label>
+
+      <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+          checked={cartonTradeFormatEnabled}
+          onChange={(e) => setCartonTradeFormatEnabled(e.target.checked)}
+        />
+        <div>
+          <p className="font-medium text-[var(--ink)]">
+            Enable Carton Trade Invoice Format
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            Uses CTN + QTY (PC) + CTN Amount + T.O % + Compounded Trade Less % +
+            D.M Less + Freight for this company.
           </p>
         </div>
       </label>

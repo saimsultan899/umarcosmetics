@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       pesticideEnabled?: boolean;
       customerCropsEnabled?: boolean;
       importEnabled?: boolean;
+      cartonTradeFormatEnabled?: boolean;
     };
 
     const created = await createClientUser({
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
           ? body.customerCropsEnabled
           : Boolean(body.pesticideEnabled),
       importEnabled: Boolean(body.importEnabled),
+      cartonTradeFormatEnabled: Boolean(body.cartonTradeFormatEnabled),
     });
 
     return NextResponse.json({ client: created });

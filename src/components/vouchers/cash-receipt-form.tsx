@@ -102,6 +102,7 @@ export type CashReceiptEdit = {
   createdAt?: string;
   narration?: string;
   salesmanId?: string | null;
+  paymentMethod?: string | null;
   lines: Array<{
     partyId: string;
     partyCode: string;
@@ -116,6 +117,8 @@ export function CashReceiptForm({
   organizationId,
   parties,
   salesmen = [],
+  allowIncentive = false,
+  defaultPaymentMethod = "cash",
   editing,
   onDone,
 }: {
@@ -123,6 +126,8 @@ export function CashReceiptForm({
   organizationId: string;
   parties: Party[];
   salesmen?: SalesmanOption[];
+  allowIncentive?: boolean;
+  defaultPaymentMethod?: "cash" | "incentive";
   editing?: CashReceiptEdit;
   onDone?: () => void;
 }) {
@@ -137,6 +142,17 @@ export function CashReceiptForm({
   const [date, setDate] = useState(
     editing?.date || new Date().toISOString().slice(0, 10),
   );
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "incentive">(() =>
+    String(editing?.paymentMethod || defaultPaymentMethod).toLowerCase() ===
+    "incentive"
+      ? "incentive"
+      : "cash",
+  );
+  const isIncentive = paymentMethod === "incentive";
+  const showIncentiveToggle =
+    allowIncentive ||
+    defaultPaymentMethod === "incentive" ||
+    String(editing?.paymentMethod || "").toLowerCase() === "incentive";
   const [salesmanId, setSalesmanId] = useState(editing?.salesmanId || "");
   const seedParty = editing?.lines[0]
     ? parties.find((p) => p.id === editing.lines[0].partyId)
@@ -683,9 +699,11 @@ export function CashReceiptForm({
       const totalAmount = pending.reduce((sum, line) => sum + line.amount, 0);
       const narration =
         editing?.narration?.trim() ||
-        (sector || city
-          ? `Recovery ${[sector, city].filter(Boolean).join(" · ")}`
-          : null);
+        (isIncentive
+          ? `Customer incentive${sector || city ? ` ${[sector, city].filter(Boolean).join(" · ")}` : ""}`
+          : sector || city
+            ? `Recovery ${[sector, city].filter(Boolean).join(" · ")}`
+            : null);
       await offlineAwareSubmit({
         mutationType: editing ? "cash_receipt_update" : "cash_receipt",
         companyId,
@@ -696,6 +714,8 @@ export function CashReceiptForm({
           ...(editing ? { voucher_id: editing.id } : {}),
           voucher_date: date,
           voucher_type: "CR",
+          payment_method: paymentMethod,
+          skip_recovery_rows: isIncentive,
           total_amount: totalAmount,
           salesman_id: salesmanId || null,
           narration,
@@ -760,6 +780,46 @@ export function CashReceiptForm({
       data-enter-root
       onKeyDown={(e) => handleEnterAsNext(e)}
     >
+      {showIncentiveToggle ? (
+        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--paper)]/50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+              Entry mode
+            </span>
+            <div className="inline-flex rounded-lg border border-[var(--border)] bg-white p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("cash")}
+                className={`rounded-md px-3 py-1.5 transition ${
+                  !isIncentive
+                    ? "bg-[var(--brand)] text-white"
+                    : "text-[var(--muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Cash Receipt
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("incentive")}
+                className={`rounded-md px-3 py-1.5 transition ${
+                  isIncentive
+                    ? "bg-violet-600 text-white"
+                    : "text-[var(--muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Customer Incentive
+              </button>
+            </div>
+          </div>
+          {isIncentive ? (
+            <p className="text-xs text-violet-800">
+              Customer Incentive credits/deducts from the customer&apos;s ledger
+              balance without adding money to Cash-in-Hand (Cash Management).
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <Label>Date</Label>
@@ -889,7 +949,7 @@ export function CashReceiptForm({
                       </span>
                     </p>
                   ) : null}
-                  {partyId && balance != null && balance <= 0.005 ? (
+                  {!isIncentive && partyId && balance != null && balance <= 0.005 ? (
                     <p className="mt-1 rounded-md bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700">
                       No amount due. A receipt cannot be added for this customer.
                     </p>
@@ -1192,10 +1252,16 @@ export function CashReceiptForm({
           : editing
             ? pendingCount > 0
               ? `Update ${pendingCount} shop${pendingCount === 1 ? "" : "s"}`
-              : "Update cash receipt"
+              : isIncentive
+                ? "Update customer incentive"
+                : "Update cash receipt"
             : pendingCount > 0
-              ? `Post ${pendingCount} receipt${pendingCount === 1 ? "" : "s"}`
-              : "Post cash receipt"}
+              ? isIncentive
+                ? `Post ${pendingCount} incentive${pendingCount === 1 ? "" : "s"}`
+                : `Post ${pendingCount} receipt${pendingCount === 1 ? "" : "s"}`
+              : isIncentive
+                ? "Post customer incentive"
+                : "Post cash receipt"}
       </Button>
     </form>
   );

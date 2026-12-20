@@ -39,6 +39,8 @@ export type Company = {
   sale_stock_policy?: "block" | "confirm" | null;
   /** Managed by Super Admin: allows bulk CSV/Excel import in this company. */
   import_enabled?: boolean;
+  /** Managed by Super Admin: enables Carton + T.O % + Compounded Trade Less + D.M Less + Freight format. */
+  carton_trade_format_enabled?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -52,6 +54,7 @@ export type Profile = {
   pesticide_enabled?: boolean;
   customer_crops_enabled?: boolean;
   import_enabled?: boolean;
+  carton_trade_format_enabled?: boolean;
   organization_id: string | null;
   active_company_id: string | null;
   created_at: string;

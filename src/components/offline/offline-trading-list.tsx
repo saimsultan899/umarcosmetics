@@ -56,10 +56,12 @@ export function OfflineTradingListPage({
   kind,
   companyId,
   organizationId,
+  cartonTradeFormat = false,
 }: {
   kind: Kind;
   companyId: string;
   organizationId: string;
+  cartonTradeFormat?: boolean;
 }) {
   const title = kind === "sale" ? "Sale Invoice" : "Purchase Invoice";
   const description =
@@ -375,6 +377,7 @@ export function OfflineTradingListPage({
                 warehouses={warehouses}
                 stockBalances={stockRows}
                 salesmen={salesmen}
+                cartonTradeFormat={cartonTradeFormat}
                 onDone={handleCreated}
               />
             ) : (
@@ -384,6 +387,7 @@ export function OfflineTradingListPage({
                 parties={parties}
                 products={products}
                 warehouses={warehouses}
+                cartonTradeFormat={cartonTradeFormat}
                 onDone={handleCreated}
               />
             )}

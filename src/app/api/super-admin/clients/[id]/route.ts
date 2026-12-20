@@ -26,6 +26,7 @@ export async function PATCH(request: Request, { params }: Params) {
       pesticideEnabled?: boolean;
       customerCropsEnabled?: boolean;
       importEnabled?: boolean;
+      cartonTradeFormatEnabled?: boolean;
     };
 
     const admin = createAdminClient();
@@ -48,6 +49,9 @@ export async function PATCH(request: Request, { params }: Params) {
     if (typeof body.importEnabled === "boolean") {
       profilePatch.import_enabled = body.importEnabled;
     }
+    if (typeof body.cartonTradeFormatEnabled === "boolean") {
+      profilePatch.carton_trade_format_enabled = body.cartonTradeFormatEnabled;
+    }
 
     if (Object.keys(profilePatch).length) {
       let { error } = await admin
@@ -61,17 +65,20 @@ export async function PATCH(request: Request, { params }: Params) {
         ("pos_enabled" in profilePatch ||
           "pesticide_enabled" in profilePatch ||
           "customer_crops_enabled" in profilePatch ||
-          "import_enabled" in profilePatch) &&
+          "import_enabled" in profilePatch ||
+          "carton_trade_format_enabled" in profilePatch) &&
         (error.message.toLowerCase().includes("pos_enabled") ||
           error.message.toLowerCase().includes("pesticide_enabled") ||
           error.message.toLowerCase().includes("customer_crops_enabled") ||
-          error.message.toLowerCase().includes("import_enabled"))
+          error.message.toLowerCase().includes("import_enabled") ||
+          error.message.toLowerCase().includes("carton_trade_format_enabled"))
       ) {
         const restPatch = { ...profilePatch };
         delete restPatch.pos_enabled;
         delete restPatch.pesticide_enabled;
         delete restPatch.customer_crops_enabled;
         delete restPatch.import_enabled;
+        delete restPatch.carton_trade_format_enabled;
         if (Object.keys(restPatch).length) {
           const retry = await admin
             .from("profiles")
@@ -92,7 +99,8 @@ export async function PATCH(request: Request, { params }: Params) {
       typeof body.posEnabled === "boolean" ||
       typeof body.pesticideEnabled === "boolean" ||
       typeof body.customerCropsEnabled === "boolean" ||
-      typeof body.importEnabled === "boolean"
+      typeof body.importEnabled === "boolean" ||
+      typeof body.cartonTradeFormatEnabled === "boolean"
     ) {
       const authUpdate: {
         ban_duration?: string;
@@ -107,7 +115,8 @@ export async function PATCH(request: Request, { params }: Params) {
         typeof body.posEnabled === "boolean" ||
         typeof body.pesticideEnabled === "boolean" ||
         typeof body.customerCropsEnabled === "boolean" ||
-        typeof body.importEnabled === "boolean"
+        typeof body.importEnabled === "boolean" ||
+        typeof body.cartonTradeFormatEnabled === "boolean"
       ) {
         const existing = await admin.auth.admin.getUserById(id);
         const prevMeta = (existing.data?.user?.app_metadata || {}) as Record<
@@ -127,6 +136,9 @@ export async function PATCH(request: Request, { params }: Params) {
             : {}),
           ...(typeof body.importEnabled === "boolean"
             ? { import_enabled: body.importEnabled }
+            : {}),
+          ...(typeof body.cartonTradeFormatEnabled === "boolean"
+            ? { carton_trade_format_enabled: body.cartonTradeFormatEnabled }
             : {}),
         };
       }

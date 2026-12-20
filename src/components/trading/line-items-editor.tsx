@@ -21,8 +21,10 @@ import { getProductExpiryStatus } from "@/lib/products/expiry-status";
 import { createClient } from "@/lib/supabase/client";
 import type { Product, Warehouse } from "@/lib/types/database";
 import {
+  calcCompoundedTradeLess,
   calcLineAmount,
   calcLineDiscount,
+  calcLineToAmount,
   emptyLine,
   type LineItemDraft,
 } from "@/lib/types/trading";
@@ -32,6 +34,7 @@ import {
   formatUomCompact,
   hasCartonPacking,
   perCartonRate,
+  piecesPerCarton,
 } from "@/lib/pricing/uom";
 import { computeLineScheme, purchaseDiscountPercentText } from "@/lib/pricing/discounts";
 import { AMOUNT_PLACEHOLDER, AMOUNT_STEP, formatNumber, formatPkr, cn } from "@/lib/utils";
@@ -44,6 +47,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
 } from "react";
 
 type Draft = LineItemDraft;
@@ -55,6 +59,92 @@ function blankDraft(): Draft {
 export type LineItemsEditorHandle = {
   flush: () => LineItemDraft[];
 };
+
+function DualCartonQtyInputs({
+  packing,
+  unitType,
+  baseUnit,
+  qty,
+  onQtyChange,
+  ctnInputRef,
+  qtyInputRef,
+  onCtnKeyDown,
+  onQtyKeyDown,
+  lineMode = false,
+}: {
+  packing: number;
+  unitType?: string | null;
+  baseUnit?: string | null;
+  qty: string;
+  onQtyChange: (nextQty: string) => void;
+  ctnInputRef?: Ref<HTMLInputElement>;
+  qtyInputRef?: Ref<HTMLInputElement>;
+  onCtnKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
+  onQtyKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
+  lineMode?: boolean;
+}) {
+  const ppc = piecesPerCarton(packing);
+  const [ctnEdit, setCtnEdit] = useState<string | null>(null);
+  const qtyNum = Number(qty || 0);
+  const derivedCtn =
+    qtyNum > 0 ? String(Math.round((qtyNum / ppc) * 1000) / 1000) : "";
+  const displayCtn = ctnEdit ?? derivedCtn;
+
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1">
+        <Input
+          ref={ctnInputRef}
+          data-line-ctn={lineMode ? "1" : undefined}
+          type="number"
+          min="0"
+          step="any"
+          value={displayCtn}
+          placeholder="CTN"
+          aria-label="Cartons (CTN)"
+          title={`Cartons (1 ${unitType || "CTN"} = ${ppc} ${baseUnit || "PC"})`}
+          className="h-8 w-16 px-1.5 text-sm tabular-nums"
+          onFocus={() => setCtnEdit(derivedCtn)}
+          onBlur={() => setCtnEdit(null)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setCtnEdit(raw);
+            if (raw.trim() === "") {
+              onQtyChange("");
+              return;
+            }
+            const ctnVal = Math.max(0, Number(raw) || 0);
+            const pieces = Math.round(ctnVal * ppc * 100) / 100;
+            onQtyChange(pieces > 0 ? String(pieces) : "0");
+          }}
+          onKeyDown={onCtnKeyDown}
+        />
+        <Input
+          ref={qtyInputRef}
+          data-line-qty={lineMode ? "1" : undefined}
+          type="number"
+          min="0"
+          step="any"
+          value={qty}
+          placeholder="PC"
+          aria-label="Quantity in pieces (PC)"
+          title={`Pieces (${baseUnit || "PC"})`}
+          className="h-8 w-16 px-1.5 text-sm tabular-nums"
+          onChange={(e) => {
+            setCtnEdit(null);
+            onQtyChange(e.target.value);
+          }}
+          onKeyDown={onQtyKeyDown}
+        />
+      </div>
+      {ppc > 1 ? (
+        <p className="mt-0.5 text-[10px] leading-tight text-[var(--muted)]">
+          1 CTN = {ppc} PC
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 type LineItemsEditorProps = {
   products: Product[];
@@ -82,6 +172,16 @@ type LineItemsEditorProps = {
   /** Purchase: add difference so bill matches company invoice amount. */
   amountDifference?: string;
   onAmountDifferenceChange?: (value: string) => void;
+  /** Super-admin gated Carton Trade Format on Sale Invoice (CTN + QTY PC + CTN Amt + T.O % + Compounded Trade Less % + D.M Less + Freight). */
+  cartonTradeFormat?: boolean;
+  /** Super-admin gated dual CTN + QTY PC columns on Purchase Invoice (keeps Safi rate / standard purchase columns). */
+  dualCartonQty?: boolean;
+  dmLessPct?: string;
+  onDmLessPctChange?: (value: string) => void;
+  dmLessAmount?: string;
+  onDmLessAmountChange?: (value: string) => void;
+  freightAmount?: string;
+  onFreightAmountChange?: (value: string) => void;
 };
 
 export const LineItemsEditor = forwardRef<
@@ -115,9 +215,19 @@ export const LineItemsEditor = forwardRef<
     onExtraDiscountChange,
     amountDifference,
     onAmountDifferenceChange,
+    cartonTradeFormat = false,
+    dualCartonQty = false,
+    dmLessPct,
+    onDmLessPctChange,
+    dmLessAmount,
+    onDmLessAmountChange,
+    freightAmount,
+    onFreightAmountChange,
   },
   ref,
 ) {
+  const showDualCartonQty = Boolean(cartonTradeFormat || dualCartonQty);
+  const showBonusCol = Boolean(enableBonus && !cartonTradeFormat);
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [hint, setHint] = useState<string | null>(null);
   const [lineHints, setLineHints] = useState<Record<string, string>>({});
@@ -131,9 +241,11 @@ export const LineItemsEditor = forwardRef<
   const draftRef = useRef(draft);
   const warehouseIdRef = useRef(warehouseId);
   const codeRef = useRef<HTMLInputElement>(null);
+  const ctnRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
   const schemeRef = useRef<HTMLInputElement>(null);
   const rateRef = useRef<HTMLInputElement>(null);
+  const toPctRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
   const productSelectRef = useRef<SelectHandle>(null);
   /** Bumped when the entry row is cleared so a late rate lookup cannot refill it. */
@@ -188,7 +300,7 @@ export const LineItemsEditor = forwardRef<
   }
 
   function schemeFields(scheme: string, qty: string, rate: string) {
-    if (!enableBonus) return { scheme };
+    if (!showBonusCol) return { scheme };
     const result = computeLineScheme(scheme, qty, rate);
     return {
       scheme,
@@ -215,7 +327,12 @@ export const LineItemsEditor = forwardRef<
   function patchDraft(patch: Partial<Draft>) {
     setDraft((prev) => {
       const merged = { ...prev, ...patch };
-      merged.amount = calcLineAmount(merged.qty, merged.rate, merged.discount);
+      merged.amount = calcLineAmount(
+        merged.qty,
+        merged.rate,
+        merged.discount,
+        cartonTradeFormat ? merged.toPct : undefined,
+      );
       draftRef.current = merged;
       return merged;
     });
@@ -225,7 +342,12 @@ export const LineItemsEditor = forwardRef<
     const next = linesRef.current.map((line) => {
       if (line.key !== key) return line;
       const merged = { ...line, ...patch };
-      merged.amount = calcLineAmount(merged.qty, merged.rate, merged.discount);
+      merged.amount = calcLineAmount(
+        merged.qty,
+        merged.rate,
+        merged.discount,
+        cartonTradeFormat ? merged.toPct : undefined,
+      );
       return merged;
     });
     linesRef.current = next;
@@ -448,7 +570,14 @@ export const LineItemsEditor = forwardRef<
     rememberWarehouse(catalog);
 
     const current = draftRef.current;
-    const qty = current && Number(current.qty) > 0 ? current.qty : "1";
+    const defaultPieces =
+      showDualCartonQty && !current?.product_id && hasCartonPacking(catalog.packing)
+        ? String(piecesPerCarton(catalog.packing))
+        : "1";
+    const qty =
+      current && current.product_id && Number(current.qty) > 0
+        ? current.qty
+        : defaultPieces;
     const { rate, hint: rateHint } = await resolveRate(catalog);
     if (epoch !== draftEpoch.current) return;
 
@@ -456,8 +585,8 @@ export const LineItemsEditor = forwardRef<
       rateField === "purchase_rate"
         ? purchaseDiscountPercentText(catalog.scheme)
         : "0";
-    const scheme = enableBonus ? "" : current?.scheme || "";
-    const bonusFields = enableBonus
+    const scheme = showBonusCol ? "" : current?.scheme || "";
+    const bonusFields = showBonusCol
       ? schemeFields(scheme, qty, String(rate))
       : { bonus: current?.bonus || "0", scheme };
 
@@ -467,6 +596,7 @@ export const LineItemsEditor = forwardRef<
       product_name: catalog.name_en,
       qty,
       rate: String(rate),
+      toPct: cartonTradeFormat ? current?.toPct || "0" : "0",
       discount:
         rateField === "purchase_rate" ? purchaseDiscount : "0",
       ...bonusFields,
@@ -761,7 +891,12 @@ export const LineItemsEditor = forwardRef<
     const committed: LineItemDraft = {
       ...current,
       key: crypto.randomUUID(),
-      amount: calcLineAmount(current.qty, current.rate, current.discount),
+      amount: calcLineAmount(
+        current.qty,
+        current.rate,
+        current.discount,
+        cartonTradeFormat ? current.toPct : undefined,
+      ),
     };
 
     if (hint) {
@@ -807,7 +942,7 @@ export const LineItemsEditor = forwardRef<
 
     const found = await resolveProductCode(draftRef.current.product_code);
     if (found) {
-      focusField(qtyRef.current);
+      focusField(showDualCartonQty ? ctnRef.current : qtyRef.current);
       return;
     }
     // Open product dropdown so user can search/select
@@ -826,14 +961,23 @@ export const LineItemsEditor = forwardRef<
       return;
     }
     await applyProductToDraft(p);
-    requestAnimationFrame(() => focusField(qtyRef.current));
+    requestAnimationFrame(() =>
+      focusField(showDualCartonQty ? ctnRef.current : qtyRef.current),
+    );
+  }
+
+  function onCtnEnter(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.stopPropagation();
+    focusField(qtyRef.current);
   }
 
   function onQtyEnter(e: ReactKeyboardEvent<HTMLInputElement>) {
     if (e.key !== "Enter") return;
     e.preventDefault();
     e.stopPropagation();
-    if (enableBonus) {
+    if (showBonusCol) {
       focusField(schemeRef.current);
       return;
     }
@@ -848,6 +992,17 @@ export const LineItemsEditor = forwardRef<
   }
 
   function onRateEnter(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (cartonTradeFormat) {
+      focusField(toPctRef.current);
+      return;
+    }
+    focusField(discountRef.current);
+  }
+
+  function onToPctEnter(e: ReactKeyboardEvent<HTMLInputElement>) {
     if (e.key !== "Enter") return;
     e.preventDefault();
     e.stopPropagation();
@@ -900,18 +1055,49 @@ export const LineItemsEditor = forwardRef<
     (s, l) => s + Number(l.qty || 0) * Number(l.rate || 0),
     0,
   );
+  const toTotal = cartonTradeFormat
+    ? lines.reduce((s, l) => s + calcLineToAmount(l.qty, l.rate, l.toPct), 0)
+    : 0;
+  const tradeLessTotal = cartonTradeFormat
+    ? lines.reduce(
+        (s, l) => s + calcCompoundedTradeLess(l.qty, l.rate, l.toPct, l.discount),
+        0,
+      )
+    : 0;
   const discount = lines.reduce(
-    (s, l) => s + calcLineDiscount(l.qty, l.rate, l.discount),
+    (s, l) =>
+      s +
+      calcLineDiscount(
+        l.qty,
+        l.rate,
+        l.discount,
+        cartonTradeFormat ? l.toPct : undefined,
+      ),
     0,
   );
   const grand = lines.reduce((s, l) => s + l.amount, 0);
+  const dmLess = cartonTradeFormat ? Math.max(0, Number(dmLessAmount || 0)) : 0;
+  const freight = cartonTradeFormat ? Math.max(0, Number(freightAmount || 0)) : 0;
   const extra = Math.max(0, Number(extraDiscount || 0));
   const difference = Math.max(0, Number(amountDifference || 0));
   const billTotal = Math.max(
     0,
-    grand - extra + (onAmountDifferenceChange ? difference : 0),
+    Math.round(
+      (grand -
+        dmLess -
+        extra +
+        freight +
+        (onAmountDifferenceChange ? difference : 0)) *
+        100,
+    ) / 100,
   );
-  const draftAmount = calcLineAmount(draft.qty, draft.rate, draft.discount);
+  const draftGross = Number(draft.qty || 0) * Number(draft.rate || 0);
+  const draftAmount = calcLineAmount(
+    draft.qty,
+    draft.rate,
+    draft.discount,
+    cartonTradeFormat ? draft.toPct : undefined,
+  );
 
   const [foundProducts, setFoundProducts] = useState<Product[]>([]);
   const productSearchGen = useRef(0);
@@ -1135,15 +1321,25 @@ export const LineItemsEditor = forwardRef<
       ) : null}
 
       <div className="table-grid table-grid--dense">
-        <table className="w-full min-w-[780px] text-sm">
+        <table className={cn("w-full text-sm", cartonTradeFormat ? "min-w-[940px]" : "min-w-[780px]")}>
           <thead>
             <tr>
               <th className="w-24 min-w-[5.5rem]">Code</th>
-              <th className="min-w-[14rem]">Product</th>
-              <th className="w-40 min-w-[9rem]">Qty</th>
-              {enableBonus ? <th className="w-16 min-w-[3.5rem]">Scheme</th> : null}
-              <th className="w-24 min-w-[5.5rem]">Rate</th>
-              <th className="w-16 min-w-[3.75rem]">Disc %</th>
+              <th className="min-w-[13rem]">Product</th>
+              <th className="w-40 min-w-[8.75rem]">
+                {showDualCartonQty ? "CTN / QTY (PC)" : "Qty"}
+              </th>
+              {showBonusCol ? <th className="w-16 min-w-[3.5rem]">Scheme</th> : null}
+              <th className="w-24 min-w-[5.25rem]">Rate</th>
+              {cartonTradeFormat ? (
+                <th className="w-24 min-w-[5.5rem]">CTN Amt</th>
+              ) : null}
+              {cartonTradeFormat ? (
+                <th className="w-16 min-w-[4rem]">T.O %</th>
+              ) : null}
+              <th className="w-20 min-w-[4.25rem]">
+                {cartonTradeFormat ? "Trade Less %" : "Disc %"}
+              </th>
               <th className="w-24 min-w-[5.5rem]">Amount</th>
               <th className="w-10 min-w-[2.25rem]" />
             </tr>
@@ -1189,36 +1385,68 @@ export const LineItemsEditor = forwardRef<
                 })()}
               </td>
               <td>
-                <QtyUnitControl
-                  packing={productById.get(draft.product_id)?.packing ?? 1}
-                  unitType={productById.get(draft.product_id)?.unit_type}
-                  baseUnit={productById.get(draft.product_id)?.base_unit}
-                  qty={draft.qty}
-                  qtyInputRef={qtyRef}
-                  onQtyChange={(qty) => {
-                    const stopped = refuseStock(
-                      draftRef.current.product_id,
-                      qty,
-                      draftRef.current.bonus || "0",
-                    );
-                    if (stopped) {
-                      setHint(stopped);
-                      return;
-                    }
-                    patchDraft({
-                      qty,
-                      ...schemeFields(
-                        draftRef.current.scheme,
+                {showDualCartonQty ? (
+                  <DualCartonQtyInputs
+                    packing={productById.get(draft.product_id)?.packing ?? 1}
+                    unitType={productById.get(draft.product_id)?.unit_type}
+                    baseUnit={productById.get(draft.product_id)?.base_unit}
+                    qty={draft.qty}
+                    ctnInputRef={ctnRef}
+                    qtyInputRef={qtyRef}
+                    onQtyChange={(qty) => {
+                      const stopped = refuseStock(
+                        draftRef.current.product_id,
                         qty,
-                        draftRef.current.rate,
-                      ),
-                    });
-                  }}
-                  onQtyKeyDown={onQtyEnter}
-                  compact
-                />
+                        draftRef.current.bonus || "0",
+                      );
+                      if (stopped) {
+                        setHint(stopped);
+                        return;
+                      }
+                      patchDraft({
+                        qty,
+                        ...schemeFields(
+                          draftRef.current.scheme,
+                          qty,
+                          draftRef.current.rate,
+                        ),
+                      });
+                    }}
+                    onCtnKeyDown={onCtnEnter}
+                    onQtyKeyDown={onQtyEnter}
+                  />
+                ) : (
+                  <QtyUnitControl
+                    packing={productById.get(draft.product_id)?.packing ?? 1}
+                    unitType={productById.get(draft.product_id)?.unit_type}
+                    baseUnit={productById.get(draft.product_id)?.base_unit}
+                    qty={draft.qty}
+                    qtyInputRef={qtyRef}
+                    onQtyChange={(qty) => {
+                      const stopped = refuseStock(
+                        draftRef.current.product_id,
+                        qty,
+                        draftRef.current.bonus || "0",
+                      );
+                      if (stopped) {
+                        setHint(stopped);
+                        return;
+                      }
+                      patchDraft({
+                        qty,
+                        ...schemeFields(
+                          draftRef.current.scheme,
+                          qty,
+                          draftRef.current.rate,
+                        ),
+                      });
+                    }}
+                    onQtyKeyDown={onQtyEnter}
+                    compact
+                  />
+                )}
               </td>
-              {enableBonus ? (
+              {showBonusCol ? (
                 <td>
                   <Input
                     ref={schemeRef}
@@ -1261,6 +1489,32 @@ export const LineItemsEditor = forwardRef<
                   <p className="mt-1 text-[10px] text-[var(--brand)]">{hint}</p>
                 ) : null}
               </td>
+              {cartonTradeFormat ? (
+                <td className="font-medium tabular-nums text-[var(--muted)]">
+                  {formatPkr(draftGross)}
+                </td>
+              ) : null}
+              {cartonTradeFormat ? (
+                <td>
+                  <Input
+                    ref={toPctRef}
+                    type="number"
+                    min="0"
+                    max="100"
+                    step={AMOUNT_STEP}
+                    placeholder={AMOUNT_PLACEHOLDER}
+                    value={draft.toPct ?? "0"}
+                    onChange={(e) => patchDraft({ toPct: e.target.value })}
+                    onKeyDown={onToPctEnter}
+                    className="h-8 px-2 text-sm tabular-nums"
+                    title={
+                      Number(draft.toPct) > 0
+                        ? `T.O: ${formatPkr(calcLineToAmount(draft.qty, draft.rate, draft.toPct))}`
+                        : "Trade Offer / Scheme %"
+                    }
+                  />
+                </td>
+              ) : null}
               <td>
                 <Input
                   ref={discountRef}
@@ -1276,9 +1530,18 @@ export const LineItemsEditor = forwardRef<
                   title={
                     Number(draft.discount) > 0
                       ? formatPkr(
-                          calcLineDiscount(draft.qty, draft.rate, draft.discount),
+                          cartonTradeFormat
+                            ? calcCompoundedTradeLess(
+                                draft.qty,
+                                draft.rate,
+                                draft.toPct,
+                                draft.discount,
+                              )
+                            : calcLineDiscount(draft.qty, draft.rate, draft.discount),
                         )
-                      : "Line discount percent"
+                      : cartonTradeFormat
+                        ? "Compounded Trade Less % (applied after T.O %)"
+                        : "Line discount percent"
                   }
                 />
               </td>
@@ -1302,7 +1565,7 @@ export const LineItemsEditor = forwardRef<
             {lines.length === 0 ? (
               <tr>
                 <td
-                  colSpan={enableBonus ? 8 : 7}
+                  colSpan={cartonTradeFormat ? 9 : showBonusCol ? 8 : 7}
                   className="py-3 text-center text-sm text-[var(--muted)]"
                 >
                   Added products appear here. Keep using the top row to add more.
@@ -1344,49 +1607,99 @@ export const LineItemsEditor = forwardRef<
                     })()}
                   </td>
                   <td>
-                    <QtyUnitControl
-                      packing={productById.get(line.product_id)?.packing ?? 1}
-                      unitType={productById.get(line.product_id)?.unit_type}
-                      baseUnit={productById.get(line.product_id)?.base_unit}
-                      qty={line.qty}
-                      onQtyChange={(qty) => {
-                        const stopped = refuseStock(
-                          line.product_id,
-                          qty,
-                          line.bonus || "0",
-                          line.key,
-                        );
-                        if (stopped) {
-                          setHint(stopped);
-                          return;
-                        }
-                        patchLine(line.key, {
-                          qty,
-                          ...schemeFields(line.scheme, qty, line.rate),
-                        });
-                      }}
-                      onQtyKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          const next = enableBonus
-                            ? (e.currentTarget
-                                .closest("tr")
-                                ?.querySelector(
-                                  'input[data-line-scheme="1"]',
-                                ) as HTMLInputElement | null)
-                            : (e.currentTarget
-                                .closest("tr")
-                                ?.querySelector(
-                                  'input[data-line-rate="1"]',
-                                ) as HTMLInputElement | null);
-                          focusField(next);
-                        }
-                      }}
-                      compact
-                    />
+                    {showDualCartonQty ? (
+                      <DualCartonQtyInputs
+                        lineMode
+                        packing={productById.get(line.product_id)?.packing ?? 1}
+                        unitType={productById.get(line.product_id)?.unit_type}
+                        baseUnit={productById.get(line.product_id)?.base_unit}
+                        qty={line.qty}
+                        onQtyChange={(qty) => {
+                          const stopped = refuseStock(
+                            line.product_id,
+                            qty,
+                            line.bonus || "0",
+                            line.key,
+                          );
+                          if (stopped) {
+                            setHint(stopped);
+                            return;
+                          }
+                          patchLine(line.key, {
+                            qty,
+                            ...schemeFields(line.scheme, qty, line.rate),
+                          });
+                        }}
+                        onCtnKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const next = e.currentTarget
+                              .closest("tr")
+                              ?.querySelector(
+                                'input[data-line-qty="1"]',
+                              ) as HTMLInputElement | null;
+                            focusField(next);
+                          }
+                        }}
+                        onQtyKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const next = e.currentTarget
+                              .closest("tr")
+                              ?.querySelector(
+                                'input[data-line-rate="1"]',
+                              ) as HTMLInputElement | null;
+                            focusField(next);
+                          }
+                        }}
+                      />
+                    ) : (
+                      <QtyUnitControl
+                        packing={productById.get(line.product_id)?.packing ?? 1}
+                        unitType={productById.get(line.product_id)?.unit_type}
+                        baseUnit={productById.get(line.product_id)?.base_unit}
+                        qty={line.qty}
+                        onQtyChange={(qty) => {
+                          const stopped = refuseStock(
+                            line.product_id,
+                            qty,
+                            line.bonus || "0",
+                            line.key,
+                          );
+                          if (stopped) {
+                            setHint(stopped);
+                            return;
+                          }
+                          patchLine(line.key, {
+                            qty,
+                            ...schemeFields(line.scheme, qty, line.rate),
+                          });
+                        }}
+                        onQtyKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const next = showBonusCol
+                              ? (e.currentTarget
+                                  .closest("tr")
+                                  ?.querySelector(
+                                    'input[data-line-scheme="1"]',
+                                  ) as HTMLInputElement | null)
+                              : (e.currentTarget
+                                  .closest("tr")
+                                  ?.querySelector(
+                                    'input[data-line-rate="1"]',
+                                  ) as HTMLInputElement | null);
+                            focusField(next);
+                          }
+                        }}
+                        compact
+                      />
+                    )}
                   </td>
-                  {enableBonus ? (
+                  {showBonusCol ? (
                     <td>
                       <Input
                         data-line-scheme="1"
@@ -1442,12 +1755,18 @@ export const LineItemsEditor = forwardRef<
                         if (e.key === "Enter") {
                           e.preventDefault();
                           e.stopPropagation();
-                          const disc = e.currentTarget
-                            .closest("tr")
-                            ?.querySelector(
-                              'input[data-line-discount="1"]',
-                            ) as HTMLInputElement | null;
-                          focusField(disc);
+                          const next = cartonTradeFormat
+                            ? (e.currentTarget
+                                .closest("tr")
+                                ?.querySelector(
+                                  'input[data-line-to="1"]',
+                                ) as HTMLInputElement | null)
+                            : (e.currentTarget
+                                .closest("tr")
+                                ?.querySelector(
+                                  'input[data-line-discount="1"]',
+                                ) as HTMLInputElement | null);
+                          focusField(next);
                         }
                       }}
                     />
@@ -1457,6 +1776,45 @@ export const LineItemsEditor = forwardRef<
                       </p>
                     ) : null}
                   </td>
+                  {cartonTradeFormat ? (
+                    <td className="font-medium tabular-nums text-[var(--ink)]">
+                      {formatPkr(Number(line.qty || 0) * Number(line.rate || 0))}
+                    </td>
+                  ) : null}
+                  {cartonTradeFormat ? (
+                    <td>
+                      <Input
+                        data-line-to="1"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step={AMOUNT_STEP}
+                        placeholder={AMOUNT_PLACEHOLDER}
+                        value={line.toPct ?? "0"}
+                        className="h-8 px-2 text-sm tabular-nums"
+                        title={
+                          Number(line.toPct) > 0
+                            ? `T.O: ${formatPkr(calcLineToAmount(line.qty, line.rate, line.toPct))}`
+                            : "Trade Offer / Scheme %"
+                        }
+                        onChange={(e) =>
+                          patchLine(line.key, { toPct: e.target.value })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const disc = e.currentTarget
+                              .closest("tr")
+                              ?.querySelector(
+                                'input[data-line-discount="1"]',
+                              ) as HTMLInputElement | null;
+                            focusField(disc);
+                          }
+                        }}
+                      />
+                    </td>
+                  ) : null}
                   <td>
                     <Input
                       data-line-discount="1"
@@ -1470,9 +1828,18 @@ export const LineItemsEditor = forwardRef<
                       title={
                         Number(line.discount) > 0
                           ? formatPkr(
-                              calcLineDiscount(line.qty, line.rate, line.discount),
+                              cartonTradeFormat
+                                ? calcCompoundedTradeLess(
+                                    line.qty,
+                                    line.rate,
+                                    line.toPct,
+                                    line.discount,
+                                  )
+                                : calcLineDiscount(line.qty, line.rate, line.discount),
                             )
-                          : "Line discount percent"
+                          : cartonTradeFormat
+                            ? "Compounded Trade Less % (applied after T.O %)"
+                            : "Line discount percent"
                       }
                       onChange={(e) =>
                         patchLine(line.key, { discount: e.target.value })
@@ -1510,6 +1877,20 @@ export const LineItemsEditor = forwardRef<
           <span className="font-semibold">
             {formatNumber(lines.length, 0)} products
           </span>
+          {showDualCartonQty ? (
+            <span className="ml-3 text-[var(--muted)]">
+              Total CTN{" "}
+              {formatNumber(
+                lines.reduce((sum, line) => {
+                  const ppc = piecesPerCarton(
+                    productById.get(line.product_id)?.packing ?? 1,
+                  );
+                  return sum + Number(line.qty || 0) / ppc;
+                }, 0),
+                2,
+              )}
+            </span>
+          ) : null}
           <span className="ml-3 text-[var(--muted)]">
             Total qty{" "}
             {formatNumber(
@@ -1526,18 +1907,114 @@ export const LineItemsEditor = forwardRef<
           <div className="flex flex-col gap-2 sm:items-end">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
               <span className="text-[var(--muted)]">
-                Subtotal {formatPkr(subtotal)}
+                {cartonTradeFormat ? "CTN Amount" : "Subtotal"} {formatPkr(subtotal)}
               </span>
-              <span className="text-[var(--muted)]">
-                Trade discount {formatPkr(discount)}
-              </span>
+              {cartonTradeFormat ? (
+                <>
+                  <span className="text-[var(--muted)]">
+                    T.O scheme {formatPkr(toTotal)}
+                  </span>
+                  <span className="text-[var(--muted)]">
+                    Trade Less {formatPkr(tradeLessTotal)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[var(--muted)]">
+                  Trade discount {formatPkr(discount)}
+                </span>
+              )}
             </div>
+            {cartonTradeFormat && onDmLessAmountChange ? (
+              <div className="flex flex-col gap-1 sm:items-end">
+                <Label className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                  D.M Less (Distributor Margin)
+                </Label>
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step={AMOUNT_STEP}
+                      inputMode="decimal"
+                      value={dmLessPct ?? ""}
+                      onChange={(e) => {
+                        const rawPct = e.target.value;
+                        onDmLessPctChange?.(rawPct);
+                        const pctVal = Math.max(0, Number(rawPct) || 0);
+                        const amt =
+                          grand > 0 && pctVal > 0
+                            ? Math.round(Math.min(grand, (grand * pctVal) / 100) * 100) /
+                              100
+                            : 0;
+                        onDmLessAmountChange(amt > 0 ? String(amt) : "");
+                      }}
+                      placeholder="%"
+                      className="h-9 w-20 text-right tabular-nums"
+                      aria-label="Distributor margin percent"
+                      title="Distributor Margin % (applied on amount after T.O & Trade Less)"
+                    />
+                    <span className="text-xs text-[var(--muted)]">%</span>
+                  </div>
+                  <Input
+                    type="number"
+                    min="0"
+                    step={AMOUNT_STEP}
+                    inputMode="decimal"
+                    value={dmLessAmount ?? ""}
+                    onChange={(e) => {
+                      const rawAmt = e.target.value;
+                      onDmLessAmountChange(rawAmt);
+                      const amtVal = Math.max(0, Number(rawAmt) || 0);
+                      if (grand > 0 && amtVal > 0) {
+                        const pct =
+                          Math.round((amtVal / grand) * 10000) / 100;
+                        onDmLessPctChange?.(String(pct));
+                      } else if (!rawAmt.trim()) {
+                        onDmLessPctChange?.("");
+                      }
+                    }}
+                    placeholder={AMOUNT_PLACEHOLDER}
+                    className="h-9 w-28 text-right tabular-nums"
+                    aria-label="Distributor margin amount"
+                    title="Distributor Margin (Rs)"
+                  />
+                  <span className="min-w-[5rem] text-right text-[var(--muted)]">
+                    − {formatPkr(dmLess)}
+                  </span>
+                </div>
+              </div>
+            ) : null}
             {onExtraDiscountChange ? (
               <ExtraDiscountControl
-                baseAmount={grand}
+                baseAmount={Math.max(0, grand - dmLess)}
                 value={extraDiscount ?? ""}
                 onChange={onExtraDiscountChange}
               />
+            ) : null}
+            {cartonTradeFormat && onFreightAmountChange ? (
+              <div className="flex flex-col gap-1 sm:items-end">
+                <Label className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                  Freight
+                </Label>
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  <Input
+                    type="number"
+                    min="0"
+                    step={AMOUNT_STEP}
+                    inputMode="decimal"
+                    value={freightAmount ?? ""}
+                    onChange={(e) => onFreightAmountChange(e.target.value)}
+                    placeholder={AMOUNT_PLACEHOLDER}
+                    className="h-9 w-28 text-right tabular-nums"
+                    aria-label="Freight amount"
+                    title="Freight charges added to the invoice"
+                  />
+                  <span className="min-w-[5rem] text-right text-[var(--muted)]">
+                    + {formatPkr(freight)}
+                  </span>
+                </div>
+              </div>
             ) : null}
             {onAmountDifferenceChange ? (
               <div className="flex flex-col gap-1 sm:items-end">
@@ -1566,7 +2043,7 @@ export const LineItemsEditor = forwardRef<
             <span className="font-semibold">
               Bill amount{" "}
               {formatPkr(
-                onExtraDiscountChange || onAmountDifferenceChange
+                cartonTradeFormat || onExtraDiscountChange || onAmountDifferenceChange
                   ? billTotal
                   : grand,
               )}
@@ -1584,7 +2061,7 @@ export function summarizeLines(lines: LineItemDraft[]) {
     0,
   );
   const discount_total = lines.reduce(
-    (s, l) => s + calcLineDiscount(l.qty, l.rate, l.discount),
+    (s, l) => s + calcLineDiscount(l.qty, l.rate, l.discount, l.toPct),
     0,
   );
   const grand_total = lines.reduce((s, l) => s + l.amount, 0);

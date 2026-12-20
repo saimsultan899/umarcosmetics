@@ -1,6 +1,6 @@
 import { VouchersView } from "@/components/vouchers/vouchers-view";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { requireCompanyContext } from "@/lib/auth";
+import { hasCartonTradeFormatAccess, requireCompanyContext } from "@/lib/auth";
 import { fetchVoucherList, type VoucherListResult } from "@/lib/queries/vouchers";
 import { Suspense } from "react";
 
@@ -10,7 +10,8 @@ export default async function CashReceiptPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const { supabase, company, offline } = await requireCompanyContext();
+  const { supabase, company, profile, user, offline } = await requireCompanyContext();
+  const cartonTradeFormat = hasCartonTradeFormatAccess(profile, user, company);
 
   let initialData: VoucherListResult | null = null;
 
@@ -29,6 +30,7 @@ export default async function CashReceiptPage({
         kind="CR"
         initialData={initialData}
         initialOffline={offline}
+        cartonTradeFormat={cartonTradeFormat}
       />
     </Suspense>
   );

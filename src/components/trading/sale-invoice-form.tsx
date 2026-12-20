@@ -18,6 +18,7 @@ import {
   type LineItemDraft,
   type PaymentType,
   calcLineDiscount,
+  calcLineToAmount,
 } from "@/lib/types/trading";
 import { readWalkInSlip } from "@/lib/print/walk-in-slip";
 import {
@@ -69,6 +70,9 @@ export type SaleInvoiceEdit = {
   walkIn: boolean;
   narration: string;
   extraDiscount: string;
+  dmLessPct?: string;
+  dmLessAmount?: string;
+  freightAmount?: string;
   lines: LineItemDraft[];
   outstanding: number;
 };
@@ -82,6 +86,7 @@ export function SaleInvoiceForm({
   stockBalances = [],
   salesmen = [],
   saleStockPolicy = "confirm",
+  cartonTradeFormat = false,
   editing,
   onDone,
 }: {
@@ -93,6 +98,7 @@ export function SaleInvoiceForm({
   stockBalances?: StockBalanceLite[];
   salesmen?: SalesmanOption[];
   saleStockPolicy?: SaleStockPolicy;
+  cartonTradeFormat?: boolean;
   editing?: SaleInvoiceEdit;
   onDone?: () => void;
 }) {
@@ -181,6 +187,9 @@ export function SaleInvoiceForm({
   const [walkInCustomer, setWalkInCustomer] = useState(Boolean(editing?.walkIn));
   const [narration, setNarration] = useState(editing?.narration || "");
   const [extraDiscount, setExtraDiscount] = useState(editing?.extraDiscount || "");
+  const [dmLessPct, setDmLessPct] = useState(editing?.dmLessPct || "");
+  const [dmLessAmount, setDmLessAmount] = useState(editing?.dmLessAmount || "");
+  const [freightAmount, setFreightAmount] = useState(editing?.freightAmount || "");
   const [lines, setLines] = useState<LineItemDraft[]>(editing?.lines || []);
   const [loading, setLoading] = useState(false);
   const singleSubmit = useSingleSubmit();
@@ -383,13 +392,24 @@ export function SaleInvoiceForm({
 
     const party = parties.find((p) => p.id === partyId);
     const { subtotal, discount_total, grand_total: linesTotal } = summarizeLines(valid);
+    const dmPct = cartonTradeFormat ? Math.max(0, Number(dmLessPct) || 0) : 0;
+    const dmAmt = cartonTradeFormat ? Math.max(0, Number(dmLessAmount) || 0) : 0;
+    const freight = cartonTradeFormat ? Math.max(0, Number(freightAmount) || 0) : 0;
     const extra = Math.max(0, Number(extraDiscount) || 0);
-    if (extra > linesTotal + 0.005) {
+    if (dmAmt > linesTotal + 0.005) {
+      setLoading(false);
+      setError("D.M Less cannot exceed the bill amount after T.O and Trade Less.");
+      return;
+    }
+    if (extra > linesTotal - dmAmt + 0.005) {
       setLoading(false);
       setError("Extra discount cannot exceed the bill amount after trade discount.");
       return;
     }
-    const grand_total = Math.max(0, linesTotal - extra);
+    const grand_total = Math.max(
+      0,
+      Math.round((linesTotal - dmAmt - extra + freight) * 100) / 100,
+    );
 
     const resolvedPayment: PaymentType = paymentType === "cash" ? "cash" : "credit";
     const amountPaid = resolvedPayment === "cash" ? grand_total : 0;
@@ -493,19 +513,43 @@ export function SaleInvoiceForm({
           subtotal,
           discount_total,
           extra_discount: extra,
+          dm_less_pct: dmPct,
+          dm_less_amount: dmAmt,
+          freight_amount: freight,
           grand_total,
           narration,
-          items: valid.map((l) => ({
-            product_id: l.product_id,
-            product_code: l.product_code,
-            product_name: l.product_name,
-            qty: Number(l.qty),
-            bonus_qty: Number(l.bonus || 0),
-            rate: Number(l.rate),
-            discount: calcLineDiscount(l.qty, l.rate, l.discount),
-            scheme: l.scheme || null,
-            amount: l.amount,
-          })),
+          items: valid.map((l) => {
+            const product = products.find((p) => p.id === l.product_id);
+            const toPctVal = cartonTradeFormat
+              ? Math.max(0, Number(l.toPct || 0))
+              : 0;
+            const toAmtVal = cartonTradeFormat
+              ? calcLineToAmount(l.qty, l.rate, l.toPct)
+              : 0;
+            return {
+              product_id: l.product_id,
+              product_code: l.product_code,
+              product_name: l.product_name,
+              qty: Number(l.qty),
+              bonus_qty: cartonTradeFormat ? 0 : Number(l.bonus || 0),
+              rate: Number(l.rate),
+              to_pct: toPctVal,
+              to_amount: toAmtVal,
+              packing_snapshot: product?.packing ?? null,
+              discount: calcLineDiscount(
+                l.qty,
+                l.rate,
+                l.discount,
+                cartonTradeFormat ? l.toPct : undefined,
+              ),
+              scheme: cartonTradeFormat
+                ? toPctVal > 0
+                  ? `TO ${toPctVal}%`
+                  : null
+                : l.scheme || null,
+              amount: l.amount,
+            };
+          }),
         },
       });
 
@@ -705,7 +749,8 @@ export function SaleInvoiceForm({
         rateField="sale_rate"
         companyId={companyId}
         partyId={partyId}
-        enableBonus
+        enableBonus={!cartonTradeFormat}
+        cartonTradeFormat={cartonTradeFormat}
         warehouseId={warehouseId}
         warehouses={warehouses}
         stockByProduct={stockByProduct}
@@ -713,6 +758,12 @@ export function SaleInvoiceForm({
         onAutoPickWarehouse={setWarehouseId}
         extraDiscount={extraDiscount}
         onExtraDiscountChange={setExtraDiscount}
+        dmLessPct={dmLessPct}
+        onDmLessPctChange={setDmLessPct}
+        dmLessAmount={dmLessAmount}
+        onDmLessAmountChange={setDmLessAmount}
+        freightAmount={freightAmount}
+        onFreightAmountChange={setFreightAmount}
       />
 
       {creditWarning ? (

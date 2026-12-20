@@ -21,6 +21,10 @@ export type SaleInvoicePrintData = {
   subtotal: number;
   tradeDiscount: number;
   extraDiscount: number;
+  dmLessPct: number;
+  dmLessAmount: number;
+  freightAmount: number;
+  cartonTradeFormat: boolean;
   billAmount: number;
   paid: number;
   paymentType: string;
@@ -63,6 +67,7 @@ export async function loadSaleInvoicePrintData(
     invoiceId: string;
     /** Prefer company.prepared_by from settings; fallback is last resort. */
     preparedByFallback?: string | null;
+    cartonTradeFormat?: boolean;
   },
 ): Promise<SaleInvoicePrintData | null> {
   const [{ data: invoice }, { data: items }] = await Promise.all([
@@ -76,7 +81,7 @@ export async function loadSaleInvoicePrintData(
       .maybeSingle(),
     supabase
       .from("sale_invoice_items")
-      .select("*")
+      .select("*, products(packing)")
       .eq("sale_invoice_id", opts.invoiceId)
       .order("sort_order"),
   ]);
@@ -147,6 +152,20 @@ export async function loadSaleInvoicePrintData(
 
   const sector = partyObj?.route || invoice.route || null;
 
+  const dmLessPct = Number(
+    (invoice as { dm_less_pct?: number | null }).dm_less_pct || 0,
+  );
+  const dmLessAmount = Number(
+    (invoice as { dm_less_amount?: number | null }).dm_less_amount || 0,
+  );
+  const freightAmount = Number(
+    (invoice as { freight_amount?: number | null }).freight_amount || 0,
+  );
+  const hasCartonData =
+    dmLessAmount > 0 ||
+    freightAmount > 0 ||
+    (items || []).some((i) => Number((i as { to_pct?: number | null }).to_pct || 0) > 0);
+
   return {
     id: String(invoice.id),
     companyName: opts.companyName,
@@ -163,19 +182,33 @@ export async function loadSaleInvoicePrintData(
     partyMobile: partyObj?.mobile ?? null,
     sector: sector || invoice.route || null,
     salesmanLabel: salesmanLabel || null,
-    lines: (items || []).map((i) => ({
-      product_code: i.product_code,
-      product_name: i.product_name,
-      qty: Number(i.qty),
-      bonus: Number(i.bonus_qty || 0),
-      scheme: i.scheme,
-      tradePrice: Number(i.rate),
-      discount: Number(i.discount || 0),
-      amount: Number(i.amount),
-    })),
+    lines: (items || []).map((i) => {
+      const prod = Array.isArray(i.products) ? i.products[0] : i.products;
+      const packing =
+        Number((i as { packing_snapshot?: number | null }).packing_snapshot || 0) ||
+        Number((prod as { packing?: number | null } | null)?.packing || 1) ||
+        1;
+      return {
+        product_code: i.product_code,
+        product_name: i.product_name,
+        qty: Number(i.qty),
+        packing,
+        bonus: Number(i.bonus_qty || 0),
+        scheme: i.scheme,
+        tradePrice: Number(i.rate),
+        toPct: Number((i as { to_pct?: number | null }).to_pct || 0),
+        toAmount: Number((i as { to_amount?: number | null }).to_amount || 0),
+        discount: Number(i.discount || 0),
+        amount: Number(i.amount),
+      };
+    }),
     subtotal: Number(invoice.subtotal || 0),
     tradeDiscount: Number(invoice.discount_total || 0),
     extraDiscount: Number(invoice.extra_discount || 0),
+    dmLessPct,
+    dmLessAmount,
+    freightAmount,
+    cartonTradeFormat: Boolean(opts.cartonTradeFormat || hasCartonData),
     billAmount,
     paid: paidOnThisBill,
     paymentType,

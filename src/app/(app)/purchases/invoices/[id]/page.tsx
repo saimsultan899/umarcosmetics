@@ -1,7 +1,7 @@
 import { CancelDocumentButton } from "@/components/trading/cancel-document-button";
 import { PrintDocument } from "@/components/trading/print-document";
 import { requireCompanyContext } from "@/lib/auth";
-import { amountInWordsPkr, formatPkr } from "@/lib/utils";
+import { amountInWordsPkr, formatNumber, formatPkr } from "@/lib/utils";
 import { notFound } from "next/navigation";
 
 export default async function PurchaseInvoiceDetailPage({
@@ -58,6 +58,27 @@ export default async function PurchaseInvoiceDetailPage({
   const amountDifference = Number(
     (invoice as { amount_difference?: number | null }).amount_difference || 0,
   );
+  const printLines = (items || []).map((i) => {
+    const product = Array.isArray(i.products) ? i.products[0] : i.products;
+    const packing = Number(product?.packing || 1);
+    return {
+      product_code: i.product_code,
+      product_name: i.product_name,
+      qty: Number(i.qty),
+      rate: Number(i.rate),
+      discount: Number(i.discount || 0),
+      amount: Number(i.amount),
+      packing,
+      unit_type: product?.unit_type || "Carton",
+      base_unit: product?.base_unit || "Unit",
+    };
+  });
+  const totalQty = printLines.reduce((s, l) => s + Number(l.qty || 0), 0);
+  const hasCartons = printLines.some((l) => Number(l.packing || 0) > 1);
+  const totalCartons = printLines.reduce(
+    (s, l) => (Number(l.packing || 0) > 1 ? s + l.qty / Number(l.packing) : s),
+    0,
+  );
   const { data: orgRow } = await supabase
     .from("organizations")
     .select("name")
@@ -106,22 +127,12 @@ export default async function PurchaseInvoiceDetailPage({
               ]
             : []),
         ]}
-        lines={(items || []).map((i) => {
-          const product = Array.isArray(i.products) ? i.products[0] : i.products;
-          const packing = Number(product?.packing || 1);
-          return {
-            product_code: i.product_code,
-            product_name: i.product_name,
-            qty: Number(i.qty),
-            rate: Number(i.rate),
-            discount: Number(i.discount || 0),
-            amount: Number(i.amount),
-            packing,
-            unit_type: product?.unit_type || "Carton",
-            base_unit: product?.base_unit || "Unit",
-          };
-        })}
+        lines={printLines}
         totals={[
+          { label: "Total qty", value: formatNumber(totalQty, 2) },
+          ...(hasCartons
+            ? [{ label: "Total cartons", value: formatNumber(totalCartons, 2) }]
+            : []),
           { label: "Subtotal", value: formatPkr(invoice.subtotal) },
           { label: "Trade discount", value: formatPkr(invoice.discount_total) },
           { label: "Extra discount", value: formatPkr(extraDiscount) },

@@ -16,6 +16,7 @@ export type OfflineShellSnapshot = {
   pesticideEnabled?: boolean;
   customerCropsEnabled?: boolean;
   importEnabled?: boolean;
+  cartonTradeFormatEnabled?: boolean;
   company: {
     id: string;
     name: string;
@@ -25,6 +26,7 @@ export type OfflineShellSnapshot = {
     prepared_by?: string | null;
     sale_stock_policy?: "block" | "confirm" | null;
     import_enabled?: boolean;
+    carton_trade_format_enabled?: boolean;
   } | null;
   memberships: Array<{
     company_id: string;
@@ -165,6 +167,9 @@ export function buildOfflineShellSnapshot(input: {
             ? "block"
             : "confirm") as "block" | "confirm",
           import_enabled: Boolean(companyRaw.import_enabled),
+          carton_trade_format_enabled: Boolean(
+            companyRaw.carton_trade_format_enabled,
+          ),
         }
       : null;
 
@@ -212,6 +217,7 @@ export function buildOfflineShellSnapshot(input: {
         ? profile.customer_crops_enabled
         : Boolean(profile.pesticide_enabled),
     importEnabled: Boolean(profile.import_enabled),
+    cartonTradeFormatEnabled: Boolean(profile.carton_trade_format_enabled),
     company,
     memberships,
     savedAt: new Date().toISOString(),

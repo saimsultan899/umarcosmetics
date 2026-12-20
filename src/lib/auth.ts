@@ -52,6 +52,7 @@ function userFromShell(shell: OfflineShellSnapshot): VerifiedAuthUser {
       shell.customerCropsEnabled ?? shell.pesticideEnabled,
     ),
     importEnabled: Boolean(shell.importEnabled),
+    cartonTradeFormatEnabled: Boolean(shell.cartonTradeFormatEnabled),
   };
 }
 
@@ -67,6 +68,7 @@ function profileFromShell(shell: OfflineShellSnapshot): Profile {
       shell.customerCropsEnabled ?? shell.pesticideEnabled,
     ),
     import_enabled: Boolean(shell.importEnabled),
+    carton_trade_format_enabled: Boolean(shell.cartonTradeFormatEnabled),
   } as Profile;
 }
 
@@ -129,6 +131,27 @@ export function hasImportAccess(
       ? profile.import_enabled
       : Boolean(user?.importEnabled);
   const companyAllowed = Boolean(company?.import_enabled);
+  return userAllowed || companyAllowed;
+}
+
+/**
+ * Whether this user or company uses the Carton Trade Invoice format
+ * (CTN + QTY PC + CTN Amount + T.O % + Compounded Trade Less % + D.M Less + Freight).
+ */
+export function hasCartonTradeFormatAccess(
+  profile?: {
+    is_super_admin?: boolean;
+    carton_trade_format_enabled?: boolean;
+  } | null,
+  user?: { cartonTradeFormatEnabled?: boolean } | null,
+  company?: { carton_trade_format_enabled?: boolean } | null,
+): boolean {
+  if (profile?.is_super_admin) return false;
+  const userAllowed =
+    typeof profile?.carton_trade_format_enabled === "boolean"
+      ? profile.carton_trade_format_enabled
+      : Boolean(user?.cartonTradeFormatEnabled);
+  const companyAllowed = Boolean(company?.carton_trade_format_enabled);
   return userAllowed || companyAllowed;
 }
 

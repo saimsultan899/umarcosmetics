@@ -1,5 +1,5 @@
 import { SaleInvoicesBatchPrint } from "@/components/trading/sale-invoices-batch-print";
-import { requireCompanyContext } from "@/lib/auth";
+import { hasCartonTradeFormatAccess, requireCompanyContext } from "@/lib/auth";
 import {
   loadSaleInvoicePrintData,
   parseSelectedInvoiceIds,
@@ -14,7 +14,8 @@ export default async function SaleInvoicesBatchPrintPage({
   const sp = await searchParams;
   const ids = parseSelectedInvoiceIds(sp.ids);
   const autoPrint = sp.print !== "0" && sp.print !== "false";
-  const { supabase, company, offline } = await requireCompanyContext();
+  const { supabase, company, profile, user, offline } = await requireCompanyContext();
+  const cartonTradeFormat = hasCartonTradeFormatAccess(profile, user, company);
 
   if (!ids.length) {
     return (
@@ -69,6 +70,7 @@ export default async function SaleInvoicesBatchPrintPage({
         organizationName: orgRow?.name ?? null,
         invoiceId: id,
         preparedByFallback: preparedBy,
+        cartonTradeFormat,
       }),
     ),
   );

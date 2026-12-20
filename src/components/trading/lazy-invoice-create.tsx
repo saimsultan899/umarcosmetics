@@ -10,7 +10,13 @@ import {
 import type { Company } from "@/lib/types/database";
 import { normalizeSaleStockPolicy } from "@/lib/trading/sale-stock-policy";
 
-export function SaleInvoiceCreateButton({ company }: { company: Company }) {
+export function SaleInvoiceCreateButton({
+  company,
+  cartonTradeFormat = false,
+}: {
+  company: Company;
+  cartonTradeFormat?: boolean;
+}) {
   const catalog = useTradingCatalog(company.id, { stock: true, salesmen: true });
   const canCreate =
     !catalog.ready ||
@@ -39,13 +45,22 @@ export function SaleInvoiceCreateButton({ company }: { company: Company }) {
           stockBalances={catalog.stockBalances}
           salesmen={catalog.salesmen}
           saleStockPolicy={normalizeSaleStockPolicy(company.sale_stock_policy)}
+          cartonTradeFormat={Boolean(
+            cartonTradeFormat || company.carton_trade_format_enabled,
+          )}
         />
       </CatalogSlot>
     </CreateDialogButton>
   );
 }
 
-export function PurchaseInvoiceCreateButton({ company }: { company: Company }) {
+export function PurchaseInvoiceCreateButton({
+  company,
+  cartonTradeFormat = false,
+}: {
+  company: Company;
+  cartonTradeFormat?: boolean;
+}) {
   const catalog = useTradingCatalog(company.id);
 
   return (
@@ -63,6 +78,9 @@ export function PurchaseInvoiceCreateButton({ company }: { company: Company }) {
           parties={catalog.parties}
           products={catalog.products}
           warehouses={catalog.warehouses}
+          cartonTradeFormat={Boolean(
+            cartonTradeFormat || company.carton_trade_format_enabled,
+          )}
         />
       </CatalogSlot>
     </CreateDialogButton>

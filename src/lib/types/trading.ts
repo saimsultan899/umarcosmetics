@@ -10,7 +10,9 @@ export type LineItemDraft = {
   /** Free / bonus pieces (item-wise scheme, e.g. 10+1). Not billed. */
   bonus: string;
   rate: string;
-  /** Discount percent (0–100) applied to the line's gross (qty × rate). */
+  /** Optional Trade Offer (T.O %) applied on gross before compounded Trade Less % (Carton Trade Format). */
+  toPct?: string;
+  /** Discount percent (0–100) applied to the line's gross (or after T.O % in Carton Trade Format). */
   discount: string;
   scheme: string;
   amount: number;
@@ -27,6 +29,9 @@ export type SaleInvoice = {
   subtotal: number;
   discount_total: number;
   extra_discount: number;
+  dm_less_pct?: number;
+  dm_less_amount?: number;
+  freight_amount?: number;
   grand_total: number;
   amount_paid: number;
   narration: string | null;
@@ -86,17 +91,55 @@ export type GatePass = {
   status: DocStatus;
 };
 
-/** Rupee discount implied by a line's discount percent, clamped to the gross. */
-export function calcLineDiscount(qty: string, rate: string, discountPct: string) {
+/** Rupee Trade Offer (T.O %) amount on gross (qty × rate), clamped to gross. */
+export function calcLineToAmount(qty: string, rate: string, toPct?: string) {
   const gross = Number(qty || 0) * Number(rate || 0);
-  const pct = Number(discountPct || 0);
+  const pct = Number(toPct || 0);
   if (!(gross > 0) || !(pct > 0)) return 0;
   return Math.round(Math.min(gross, (gross * pct) / 100) * 100) / 100;
 }
 
-export function calcLineAmount(qty: string, rate: string, discountPct: string) {
+/** Rupee Trade Less / Discount % applied AFTER T.O % is deducted (compounded when toPct > 0). */
+export function calcCompoundedTradeLess(
+  qty: string,
+  rate: string,
+  toPct: string | undefined,
+  discountPct: string,
+) {
   const gross = Number(qty || 0) * Number(rate || 0);
-  return Math.max(0, gross - calcLineDiscount(qty, rate, discountPct));
+  const toAmt = calcLineToAmount(qty, rate, toPct);
+  const afterTo = Math.max(0, gross - toAmt);
+  const pct = Number(discountPct || 0);
+  if (!(afterTo > 0) || !(pct > 0)) return 0;
+  return Math.round(Math.min(afterTo, (afterTo * pct) / 100) * 100) / 100;
+}
+
+/** Total rupee discount on a line (T.O amount + compounded Trade Less / Discount %), clamped to gross. */
+export function calcLineDiscount(
+  qty: string,
+  rate: string,
+  discountPct: string,
+  toPct?: string,
+) {
+  const gross = Number(qty || 0) * Number(rate || 0);
+  if (!(gross > 0)) return 0;
+  const toAmt = calcLineToAmount(qty, rate, toPct);
+  const tradeLess = calcCompoundedTradeLess(qty, rate, toPct, discountPct);
+  return Math.round(Math.min(gross, toAmt + tradeLess) * 100) / 100;
+}
+
+export function calcLineAmount(
+  qty: string,
+  rate: string,
+  discountPct: string,
+  toPct?: string,
+) {
+  const gross = Number(qty || 0) * Number(rate || 0);
+  return Math.max(
+    0,
+    Math.round((gross - calcLineDiscount(qty, rate, discountPct, toPct)) * 100) /
+      100,
+  );
 }
 
 export function emptyLine(): LineItemDraft {
@@ -108,6 +151,7 @@ export function emptyLine(): LineItemDraft {
     qty: "1",
     bonus: "0",
     rate: "0",
+    toPct: "0",
     discount: "0",
     scheme: "",
     amount: 0,

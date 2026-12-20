@@ -33,6 +33,9 @@ import {
   Banknote,
   Building2,
   HandCoins,
+  Scale,
+   TrendingUp,
+  Truck,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -93,7 +96,7 @@ function sourceLabel(source: string) {
       return "Opening";
     case "person_borrow":
     case "company_borrow":
-      return "Borrow";
+      return "Transfer";
     case "person_repay":
     case "company_repay":
       return "Return";
@@ -182,6 +185,12 @@ function readDesk(data: unknown, offline: boolean): CashDesk {
   };
 }
 
+function normalizeTransferTitle(raw: string): string {
+  return raw
+    .replace(/^Borrowed from /i, "Transferred from ")
+    .replace(/^Lent to /i, "Transferred to ");
+}
+
 function readLine(line: CashLine): CashLine {
   return {
     line_date: String(line.line_date || "").slice(0, 10),
@@ -189,7 +198,7 @@ function readLine(line: CashLine): CashLine {
     source: String(line.source || ""),
     direction: line.direction === "out" ? "out" : "in",
     amount: Number(line.amount || 0),
-    title: String(line.title || ""),
+    title: normalizeTransferTitle(String(line.title || "")),
     sector: line.sector ? String(line.sector) : null,
     code: line.code ? String(line.code) : null,
     ref_id: line.ref_id ? String(line.ref_id) : null,
@@ -216,6 +225,10 @@ export function CashManagementView({
   const [activity, setActivity] = useState<"all" | "company" | "recovery" | "paid" | "persons">("all");
   const [sector, setSector] = useState("");
   const [desk, setDesk] = useState<CashDesk | null>(null);
+  const [capitalSummary, setCapitalSummary] = useState<{
+    receivable: number;
+    payable: number;
+  }>({ receivable: 0, payable: 0 });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -252,23 +265,176 @@ export function CashManagementView({
     setLoading(true);
     setError("");
     const live = online && (typeof navigator === "undefined" || navigator.onLine);
+
+    async function loadOfflineCapital() {
+      try {
+        const [{ offlineAccountsBalances }, { getCachedRows }] = await Promise.all([
+          import("@/lib/offline/offline-reports"),
+          import("@/lib/offline/local-db"),
+        ]);
+        const [balances, partiesRows, warehouses, purchases, returns, vouchers] =
+          await Promise.all([
+            offlineAccountsBalances(companyId),
+            getCachedRows("parties", companyId).catch(() => []),
+            getCachedRows("warehouses", companyId).catch(() => []),
+            getCachedRows("purchase_invoices", companyId).catch(() => []),
+            getCachedRows("purchase_returns", companyId).catch(() => []),
+            getCachedRows("vouchers", companyId).catch(() => []),
+          ]);
+        const subtypeById = new Map<string, string>();
+        for (const p of partiesRows) {
+          subtypeById.set(
+            String(p.id || ""),
+            String(p.party_subtype || "customer"),
+          );
+        }
+        let receivable = 0;
+        let supplierPayable = 0;
+        for (const r of balances) {
+          const bal = Number(r.balance || 0);
+          const sub = subtypeById.get(String(r.party_id || "")) || "customer";
+          if ((sub === "customer" || sub === "both") && bal > 0.005) {
+            receivable += bal;
+          } else if ((sub === "supplier" || sub === "both") && bal < -0.005) {
+            supplierPayable += Math.abs(bal);
+          }
+        }
+        const byWh = new Map<string, number>();
+        for (const w of warehouses) {
+          if (w.is_active === false) continue;
+          byWh.set(String(w.id), Number(w.opening_payable || 0));
+        }
+        for (const pi of purchases) {
+          if (String(pi.status || "posted") === "cancelled") continue;
+          if (String(pi.invoice_date || "").slice(0, 10) > to) continue;
+          const whId = String(pi.warehouse_id || "");
+          if (byWh.has(whId)) {
+            byWh.set(whId, (byWh.get(whId) || 0) + Number(pi.grand_total || 0));
+          }
+        }
+        for (const pr of returns) {
+          if (String(pr.status || "posted") === "cancelled") continue;
+          if (String(pr.return_date || "").slice(0, 10) > to) continue;
+          const whId = String(pr.warehouse_id || "");
+          if (byWh.has(whId)) {
+            byWh.set(whId, (byWh.get(whId) || 0) - Number(pr.grand_total || 0));
+          }
+        }
+        for (const v of vouchers) {
+          if (String(v.status || "posted") === "cancelled") continue;
+          if (String(v.voucher_type || "").toUpperCase() !== "CP") continue;
+          if (String(v.voucher_date || "").slice(0, 10) > to) continue;
+          const whId = String(v.warehouse_id || "");
+          if (byWh.has(whId)) {
+            byWh.set(whId, (byWh.get(whId) || 0) - Number(v.total_amount || 0));
+          }
+        }
+        const whPayable = [...byWh.values()].reduce(
+          (s, v) => s + Math.max(0, v),
+          0,
+        );
+        setCapitalSummary({
+          receivable: Math.round(receivable * 100) / 100,
+          payable: Math.round(Math.max(whPayable, supplierPayable) * 100) / 100,
+        });
+      } catch {
+        /* keep previous capital summary */
+      }
+    }
+
     try {
       if (!live) {
         setDesk(await buildLocalCashDesk(companyId, from, to));
+        await loadOfflineCapital();
         return;
       }
       const supabase = createClient();
-      const { data, error: rpcError } = await supabase.rpc("get_cash_desk", {
-        p_company_id: companyId,
-        p_as_of: to,
-        p_from: from,
-      });
+      const [
+        { data, error: rpcError },
+        { data: snap },
+        { data: whRows },
+        { data: piRows },
+        { data: prRows },
+        { data: cpRows },
+      ] = await Promise.all([
+        supabase.rpc("get_cash_desk", {
+          p_company_id: companyId,
+          p_as_of: to,
+          p_from: from,
+        }),
+        supabase.rpc("get_dashboard_snapshot", {
+          p_company_id: companyId,
+          p_date: to,
+        }),
+        supabase
+          .from("warehouses")
+          .select("id, opening_payable, is_active")
+          .eq("company_id", companyId),
+        supabase
+          .from("purchase_invoices")
+          .select("warehouse_id, grand_total")
+          .eq("company_id", companyId)
+          .eq("status", "posted")
+          .lte("invoice_date", to)
+          .limit(20000),
+        supabase
+          .from("purchase_returns")
+          .select("warehouse_id, grand_total")
+          .eq("company_id", companyId)
+          .eq("status", "posted")
+          .lte("return_date", to)
+          .limit(20000),
+        supabase
+          .from("vouchers")
+          .select("warehouse_id, total_amount")
+          .eq("company_id", companyId)
+          .eq("voucher_type", "CP")
+          .eq("status", "posted")
+          .lte("voucher_date", to)
+          .limit(20000),
+      ]);
       if (rpcError) throw new Error(rpcError.message);
       setDesk(readDesk(data, false));
+
+      const s = (snap || {}) as Record<string, unknown>;
+      const receivable = Number(s.receivable || 0);
+      const supplierPayable = Number(s.payable || 0);
+      const byWh = new Map<string, number>();
+      for (const w of whRows || []) {
+        if (w.is_active === false) continue;
+        byWh.set(String(w.id), Number(w.opening_payable || 0));
+      }
+      for (const pi of piRows || []) {
+        const whId = String(pi.warehouse_id || "");
+        if (byWh.has(whId)) {
+          byWh.set(whId, (byWh.get(whId) || 0) + Number(pi.grand_total || 0));
+        }
+      }
+      for (const pr of prRows || []) {
+        const whId = String(pr.warehouse_id || "");
+        if (byWh.has(whId)) {
+          byWh.set(whId, (byWh.get(whId) || 0) - Number(pr.grand_total || 0));
+        }
+      }
+      for (const cp of cpRows || []) {
+        const whId = String(cp.warehouse_id || "");
+        if (byWh.has(whId)) {
+          byWh.set(whId, (byWh.get(whId) || 0) - Number(cp.total_amount || 0));
+        }
+      }
+      const whPayable = [...byWh.values()].reduce(
+        (acc, val) => acc + Math.max(0, val),
+        0,
+      );
+      setCapitalSummary({
+        receivable: Math.round(receivable * 100) / 100,
+        payable: Math.round(Math.max(whPayable, supplierPayable) * 100) / 100,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not load cash";
       if (/fetch|network|offline/i.test(message)) {
         setDesk(await buildLocalCashDesk(companyId, from, to));
+        await loadOfflineCapital();
       } else {
         setError(message);
       }
@@ -500,6 +666,9 @@ export function CashManagementView({
   }
 
   const onHand = Number(desk?.on_hand || 0);
+  const netCapital =
+    Math.round((onHand + capitalSummary.receivable - capitalSummary.payable) * 100) /
+    100;
   const lenders = desk?.lenders || [];
   const sisters = desk?.sisters || [];
 
@@ -511,7 +680,7 @@ export function CashManagementView({
         actions={
           <>
             {canWrite ? (
-              <CreateDialogButton label="Add person" title="Add person" description="Someone you borrow cash from. This is not a shop and does not change a ledger." size="md">
+              <CreateDialogButton label="Add person" title="Add person" description="Someone you transfer cash from or to. This is not a shop and does not change a ledger." size="md">
                 <PersonForm
                   busy={busy}
                   name={personName}
@@ -529,7 +698,7 @@ export function CashManagementView({
               </CreateDialogButton>
             ) : null}
             {canWrite ? (
-              <CreateDialogButton label="Borrow or return" title="Borrow or return" description="Cash from a saved person. The entry is listed in the cash book." size="md">
+              <CreateDialogButton label="Transfer or return" title="Transfer or return" description="Transfer cash from or return cash to a saved person. The entry is listed in the cash book." size="md">
                 <PersonMoveForm
                   busy={busy}
                   date={to}
@@ -541,9 +710,9 @@ export function CashManagementView({
             ) : null}
             {canWrite ? (
               <CreateDialogButton
-                label="Borrow from company"
-                title="Borrow from company"
-                description="Only the main company can take or return cash from another company in this organization. Both sides are recorded."
+                label="Transfer from company"
+                title="Transfer from company"
+                description="Only the main company can transfer or return cash with another company in this organization. Both sides are recorded."
                 size="md"
               >
                 <CompanyMoveForm
@@ -585,28 +754,56 @@ export function CashManagementView({
       ) : null}
       {desk?.offline ? (
         <p className="text-sm text-[var(--muted)]">
-          Showing this computer’s copy. Company borrowing needs a connection.
+          Showing this computer’s copy. Company transfers need a connection.
         </p>
       ) : null}
 
-      <StatsGrid fluid>
+      <StatsGrid>
         <StatCard label="On hand" value={onHand} format="money" icon={Banknote} tone={onHand < 0 ? "danger" : "ok"} hint="Cash in the drawer" />
+        <StatCard
+          label="Total receivable"
+          value={capitalSummary.receivable}
+          format="money"
+          icon={TrendingUp}
+          tone="warn"
+          href="/reports/accounts?view=receivable"
+          hint={`Customers owe as of ${sheetDate(to)}`}
+        />
+        <StatCard
+          label="Total payable"
+          value={capitalSummary.payable}
+          format="money"
+          icon={Truck}
+          href="/reports/company"
+          hint={`Owed to companies as of ${sheetDate(to)}`}
+        />
+        <StatCard
+          label="Net capital"
+          value={netCapital}
+          format="money"
+          icon={Scale}
+          tone={netCapital < 0 ? "danger" : "ok"}
+          hint="On hand + Receivable − Payable"
+        />
+      </StatsGrid>
+
+      <StatsGrid fluid>
         <StatCard label="Brought forward" value={Number(desk?.brought_forward || 0)} format="money" icon={Wallet} hint="Before the from date" />
         <StatCard label="Received" value={totals.received} format="money" icon={ArrowDownLeft} tone="ok" hint="Paid bills and recoveries" />
         <StatCard label="Expenses" value={totals.expenses} format="money" icon={ArrowUpRight} tone="warn" />
         <StatCard label="Cash paid" value={totals.cashPaid} format="money" icon={HandCoins} tone="warn" hint="Cash payments only" />
-        <StatCard label="Borrowed" value={totals.borrowed} format="money" icon={Building2} hint={`Returned ${formatPkr(totals.returned)}`} />
+        <StatCard label="Transferred" value={totals.borrowed} format="money" icon={Building2} hint={`Returned ${formatPkr(totals.returned)}`} />
       </StatsGrid>
 
       <ReportSectionHead
         title="Cash book"
         subtitle={
           <>
-            <p className="m-0">Recoveries, paid bills, expenses, and borrows in these dates.</p>
+            <p className="m-0">Recoveries, paid bills, expenses, and transfers in these dates.</p>
             <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-medium">
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">In · received</span>
               <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-800">Out · paid</span>
-              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-violet-800">Borrow</span>
+              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-violet-800">Transfer</span>
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Return</span>
             </div>
           </>
@@ -708,7 +905,7 @@ export function CashManagementView({
                       : activity === "paid"
                         ? "No paid bills in these dates."
                         : activity === "persons"
-                          ? "No person borrow or return in these dates."
+                          ? "No person transfer or return in these dates."
                           : sector
                             ? `No recovery or paid bills in ${sector}.`
                             : "No cash movement in these dates."}
@@ -795,6 +992,13 @@ export function CashManagementView({
             <div className="recovery-sheet-meta">
               <p>
                 <span>On hand</span> <strong>{formatPkr(onHand)}</strong>
+                <span style={{ marginLeft: "6mm" }}>Net capital</span>{" "}
+                <strong>{formatPkr(netCapital)}</strong>
+              </p>
+              <p>
+                <span>Receivable</span> {formatPkr(capitalSummary.receivable)}
+                <span style={{ marginLeft: "6mm" }}>Payable</span>{" "}
+                {formatPkr(capitalSummary.payable)}
               </p>
               <p>
                 <span>Brought forward</span> {formatPkr(Number(desk?.brought_forward || 0))}
@@ -807,7 +1011,7 @@ export function CashManagementView({
                 <span style={{ marginLeft: "6mm" }}>Cash paid</span> {formatPkr(totals.cashPaid)}
               </p>
               <p>
-                <span>Borrowed</span> {formatPkr(totals.borrowed)}
+                <span>Transferred</span> {formatPkr(totals.borrowed)}
                 <span style={{ marginLeft: "6mm" }}>Returned</span> {formatPkr(totals.returned)}
               </p>
             </div>
@@ -950,10 +1154,10 @@ function CashLineActions({
           ? () => (company ? onDeleteCompany(line.pair_id!) : onDeleteMovement(line.movement_id!))
           : undefined
       }
-      deleteTitle={company ? "Remove this company loan?" : "Delete this cash entry?"}
+      deleteTitle={company ? "Remove this company transfer?" : "Delete this cash entry?"}
       deleteDescription={
         company
-          ? "This removes the loan from both companies."
+          ? "This removes the transfer from both companies."
           : "This removes the entry from the cash book. Sales, expenses, and vouchers are not changed."
       }
       deleteConfirmLabel="Delete entry"
@@ -1069,7 +1273,7 @@ function PersonForm({
           <Input value={phone} onChange={(e) => onPhone(e.target.value)} />
         </div>
         <div>
-          <Label>Amount borrowed now</Label>
+          <Label>Amount transferred now</Label>
           <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => onAmount(e.target.value)} placeholder="Optional" />
         </div>
         <div>
@@ -1186,7 +1390,7 @@ function PersonMoveForm({
   );
 
   if (lenders.length === 0) {
-    return <p className="text-sm text-[var(--muted)]">Add a person first. Then borrow or return from here.</p>;
+    return <p className="text-sm text-[var(--muted)]">Add a person first. Then transfer or return from here.</p>;
   }
 
   return (
@@ -1211,7 +1415,7 @@ function PersonMoveForm({
       <div>
         <Label>What to do</Label>
         <select className={fieldClass} value={kind} onChange={(e) => setKind(e.target.value as "person_borrow" | "person_repay")}>
-          <option value="person_borrow">Borrow</option>
+          <option value="person_borrow">Transfer</option>
           <option value="person_repay">Return</option>
         </select>
       </div>
@@ -1229,7 +1433,7 @@ function PersonMoveForm({
         <Label>Remark</Label>
         <Input name="remarks" />
       </div>
-      <Button type="submit" loading={busy}>{kind === "person_borrow" ? "Borrow" : "Return"}</Button>
+      <Button type="submit" loading={busy}>{kind === "person_borrow" ? "Transfer" : "Return"}</Button>
       <div className="space-y-2 pt-2">
         <p className="text-sm font-medium">History</p>
         <HistoryTable lines={history} />
@@ -1274,7 +1478,7 @@ function CompanyMoveForm({
     return <p className="text-sm text-[var(--muted)]">Connect to the internet to move cash between companies.</p>;
   }
   if (!isHub) {
-    return <p className="text-sm text-[var(--muted)]">Open the main company to borrow from another company.</p>;
+    return <p className="text-sm text-[var(--muted)]">Open the main company to transfer cash with another company.</p>;
   }
   if (sisters.length === 0) {
     return <p className="text-sm text-[var(--muted)]">No other company is in this organization.</p>;
@@ -1294,7 +1498,7 @@ function CompanyMoveForm({
         <select className={fieldClass} value={sisterId} onChange={(e) => setSisterId(e.target.value)}>
           {sisters.map((row) => (
             <option key={row.id} value={row.id}>
-              {row.name} · on hand {formatPkr(row.on_hand)} · borrowed {formatPkr(row.borrowed)}
+              {row.name} · on hand {formatPkr(row.on_hand)} · transferred {formatPkr(row.borrowed)}
             </option>
           ))}
         </select>
@@ -1302,7 +1506,7 @@ function CompanyMoveForm({
       <div>
         <Label>What to do</Label>
         <select className={fieldClass} value={action} onChange={(e) => setAction(e.target.value as "borrow" | "repay")}>
-          <option value="borrow">Borrow</option>
+          <option value="borrow">Transfer</option>
           <option value="repay">Return</option>
         </select>
       </div>
@@ -1320,7 +1524,7 @@ function CompanyMoveForm({
         <Label>Remark</Label>
         <Input name="remarks" />
       </div>
-      <Button type="submit" loading={busy}>{action === "borrow" ? "Borrow" : "Return"}</Button>
+      <Button type="submit" loading={busy}>{action === "borrow" ? "Transfer" : "Return"}</Button>
       <div className="space-y-2 pt-2">
         <p className="text-sm font-medium">History</p>
         <HistoryTable lines={history} />

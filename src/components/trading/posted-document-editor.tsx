@@ -60,7 +60,23 @@ function toLines(
       const qty = Number(row.qty || 0);
       const rate = Number(row.rate || 0);
       const bonus = withBonus ? Number(row.bonus_qty || 0) : 0;
-      const discount = discountPercent(qty, rate, Number(row.discount || 0));
+      const toPctNum = Math.max(0, Number(row.to_pct || 0));
+      const gross = qty * rate;
+      const toAmtNum =
+        toPctNum > 0
+          ? Number(row.to_amount || 0) > 0
+            ? Number(row.to_amount || 0)
+            : Math.round(((gross * toPctNum) / 100) * 100) / 100
+          : 0;
+      const afterTo = Math.max(0, gross - toAmtNum);
+      const totalDisc = Number(row.discount || 0);
+      const tradeLessAmt = toPctNum > 0 ? Math.max(0, totalDisc - toAmtNum) : totalDisc;
+      const discount =
+        toPctNum > 0
+          ? afterTo > 0 && tradeLessAmt > 0
+            ? String(Math.round((tradeLessAmt / afterTo) * 10000) / 100)
+            : "0"
+          : discountPercent(qty, rate, totalDisc);
       return {
         key: crypto.randomUUID(),
         product_id: String(row.product_id || ""),
@@ -69,6 +85,7 @@ function toLines(
         qty: String(qty),
         bonus: bonus > 0 ? String(bonus) : "0",
         rate: String(rate),
+        toPct: toPctNum > 0 ? String(toPctNum) : "0",
         discount,
         scheme: String(row.scheme || ""),
         amount: Number(row.amount || 0),
@@ -87,6 +104,7 @@ export function PostedDocumentEditor({
 }) {
   const [companyId, setCompanyId] = useState("");
   const [doc, setDoc] = useState<Record<string, unknown> | null>(null);
+  const [userCartonTrade, setUserCartonTrade] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,9 +114,13 @@ export function PostedDocumentEditor({
     setCompanyId("");
     void (async () => {
       try {
-        const loaded = await loadPostedDocument(table, id);
+        const [loaded, userFlag] = await Promise.all([
+          loadPostedDocument(table, id),
+          loadUserCartonTradeFlag(),
+        ]);
         if (cancelled) return;
         setCompanyId(String(loaded.company_id || ""));
+        setUserCartonTrade(userFlag);
         setDoc(loaded);
       } catch (err) {
         if (!cancelled) {
@@ -188,6 +210,14 @@ export function PostedDocumentEditor({
       ? (doc.sale_invoice_items as Array<Record<string, unknown>>)
       : [];
     const party = doc.parties as { party_code?: string } | null;
+    const companyMeta = doc.companies as { carton_trade_format_enabled?: boolean } | null;
+    const hasCartonFields =
+      Number(doc.dm_less_amount || 0) > 0 ||
+      Number(doc.freight_amount || 0) > 0 ||
+      items.some((it) => Number(it.to_pct || 0) > 0);
+    const cartonTradeFormat = Boolean(
+      userCartonTrade || companyMeta?.carton_trade_format_enabled || hasCartonFields,
+    );
     const payment = String(doc.payment_type || "credit") as PaymentType;
     const grand = Number(doc.grand_total || 0);
     const paid = Number(doc.amount_paid || 0);
@@ -200,6 +230,7 @@ export function PostedDocumentEditor({
         warehouses={catalog.warehouses}
         stockBalances={catalog.stockBalances}
         salesmen={catalog.salesmen}
+        cartonTradeFormat={cartonTradeFormat}
         editing={{
           id,
           invoiceNo: String(doc.invoice_no || ""),
@@ -212,6 +243,9 @@ export function PostedDocumentEditor({
           walkIn: String(party?.party_code || "").toUpperCase() === "WALKIN",
           narration: String(doc.narration || ""),
           extraDiscount: String(Number(doc.extra_discount || 0) || ""),
+          dmLessPct: String(Number(doc.dm_less_pct || 0) || ""),
+          dmLessAmount: String(Number(doc.dm_less_amount || 0) || ""),
+          freightAmount: String(Number(doc.freight_amount || 0) || ""),
           lines: toLines(items, true),
           outstanding: Math.max(0, grand - paid),
         }}
@@ -224,6 +258,10 @@ export function PostedDocumentEditor({
     const items = Array.isArray(doc.purchase_invoice_items)
       ? (doc.purchase_invoice_items as Array<Record<string, unknown>>)
       : [];
+    const companyMeta = doc.companies as { carton_trade_format_enabled?: boolean } | null;
+    const cartonTradeFormat = Boolean(
+      userCartonTrade || companyMeta?.carton_trade_format_enabled,
+    );
     return (
       <PurchaseInvoiceForm
         companyId={companyId}
@@ -231,6 +269,7 @@ export function PostedDocumentEditor({
         parties={catalog.parties}
         products={catalog.products}
         warehouses={catalog.warehouses}
+        cartonTradeFormat={cartonTradeFormat}
         editing={{
           id,
           invoiceNo: String(doc.invoice_no || ""),
@@ -375,12 +414,19 @@ export function PostedDocumentEditor({
           });
         }
       }
+      const companyMeta = doc.companies as { carton_trade_format_enabled?: boolean } | null;
+      const allowIncentive = Boolean(
+        userCartonTrade ||
+          companyMeta?.carton_trade_format_enabled ||
+          String(doc.payment_method || "").toLowerCase() === "incentive",
+      );
       return (
         <CashReceiptForm
           companyId={companyId}
           organizationId={organizationId}
           parties={catalog.parties}
           salesmen={catalog.salesmen}
+          allowIncentive={allowIncentive}
           editing={{
             id,
             voucherNo: String(doc.voucher_no || ""),
@@ -388,6 +434,7 @@ export function PostedDocumentEditor({
             createdAt: doc.created_at ? String(doc.created_at) : undefined,
             narration: String(doc.narration || ""),
             salesmanId: doc.salesman_id ? String(doc.salesman_id) : "",
+            paymentMethod: doc.payment_method ? String(doc.payment_method) : "cash",
             lines: [...mergedLines.values()],
           }}
           onDone={onDone}
@@ -700,13 +747,34 @@ function RecoveryEditForm({
   );
 }
 
+async function loadUserCartonTradeFlag(): Promise<boolean> {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return false;
+    if (Boolean((user.app_metadata as Record<string, unknown> | undefined)?.carton_trade_format_enabled)) {
+      return true;
+    }
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("carton_trade_format_enabled")
+      .eq("id", user.id)
+      .maybeSingle();
+    return Boolean((profile as { carton_trade_format_enabled?: boolean } | null)?.carton_trade_format_enabled);
+  } catch {
+    return false;
+  }
+}
+
 async function loadPostedDocument(table: string, id: string) {
   const supabase = createClient();
   const select =
     table === "sale_invoices"
-      ? "*, parties(party_code), sale_invoice_items(*)"
+      ? "*, parties(party_code), companies(carton_trade_format_enabled), sale_invoice_items(*)"
       : table === "purchase_invoices"
-        ? "*, purchase_invoice_items(*)"
+        ? "*, companies(carton_trade_format_enabled), purchase_invoice_items(*)"
         : table === "sale_returns"
           ? "*, sale_return_items(*)"
           : table === "purchase_returns"
@@ -714,7 +782,7 @@ async function loadPostedDocument(table: string, id: string) {
             : table === "gate_passes"
               ? "*, gate_pass_items(*), companies(name, city, ntn)"
               : table === "vouchers"
-                ? "*, voucher_lines(*)"
+                ? "*, companies(carton_trade_format_enabled), voucher_lines(*)"
                 : table === "recoveries"
                   ? "*"
                   : "*";

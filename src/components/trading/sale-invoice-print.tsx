@@ -36,6 +36,19 @@ export const A4_SALE_LINES_PER_PAGE = A4_INVOICE_LINES_PER_PAGE;
 const SALE_COLS_NORMAL = ["4%", "40%", "7%", "11%", "8%", "9%", "8%", "13%"] as const;
 /** Wider money columns when any T/P, Disc, or Amount hits 6+ digits. */
 const SALE_COLS_WIDE = ["4%", "30%", "7%", "9%", "10%", "8%", "14%", "18%"] as const;
+/** Carton Trade Format columns: Sr | ItemName | CTN | QTY PC | T/P | CTN Amt | T.O % | T.Less % | Disc | Amount */
+const SALE_COLS_CARTON = [
+  "4%",
+  "26%",
+  "6%",
+  "7%",
+  "8%",
+  "11%",
+  "7%",
+  "8%",
+  "10%",
+  "13%",
+] as const;
 
 function hasSixDigitMoney(lines: SalePrintLine[]): boolean {
   for (const l of lines) {
@@ -50,12 +63,46 @@ export type SalePrintLine = {
   product_code?: string | null;
   product_name: string;
   qty: number;
+  packing?: number;
   bonus?: number;
   scheme?: string | null;
   tradePrice: number;
+  toPct?: number;
+  toAmount?: number;
   discount: number;
   amount: number;
 };
+
+function cartonLineBreakdown(l: SalePrintLine) {
+  const ppc = Math.max(1, Math.floor(Number(l.packing) || 1));
+  const ctnLabel =
+    ppc > 1
+      ? formatNumber(l.qty / ppc, 2).replace(/\.00$/, "")
+      : "—";
+  const ctnAmount = Math.round(l.qty * l.tradePrice * 100) / 100;
+  const toPct = Math.max(0, Number(l.toPct || 0));
+  const toAmount =
+    toPct > 0
+      ? Number(l.toAmount || 0) > 0
+        ? Number(l.toAmount || 0)
+        : Math.round(((ctnAmount * toPct) / 100) * 100) / 100
+      : 0;
+  const afterTo = Math.max(0, ctnAmount - toAmount);
+  const tradeLessAmount = Math.max(0, l.discount - toAmount);
+  const tradeLessPct =
+    afterTo > 0 && tradeLessAmount > 0
+      ? Math.round((tradeLessAmount / afterTo) * 1000) / 10
+      : 0;
+  return {
+    ppc,
+    ctnLabel,
+    ctnAmount,
+    toPct,
+    toAmount,
+    tradeLessAmount,
+    tradeLessPct,
+  };
+}
 
 const THERMAL_DASH = "--------------------------------";
 const THERMAL_EQ = "================================";
@@ -134,6 +181,10 @@ export function SaleInvoicePrint({
   subtotal,
   tradeDiscount,
   extraDiscount = 0,
+  dmLessPct = 0,
+  dmLessAmount = 0,
+  freightAmount = 0,
+  cartonTradeFormat = false,
   billAmount,
   paid = 0,
   paymentType = "credit",
@@ -169,6 +220,10 @@ export function SaleInvoicePrint({
   subtotal: number;
   tradeDiscount: number;
   extraDiscount?: number;
+  dmLessPct?: number;
+  dmLessAmount?: number;
+  freightAmount?: number;
+  cartonTradeFormat?: boolean;
   billAmount: number;
   /** Cash received against this invoice (counter). */
   paid?: number;
@@ -247,9 +302,35 @@ export function SaleInvoicePrint({
   }, [lines, linesPerPage]);
 
   const saleColWidths = useMemo(
-    () => (hasSixDigitMoney(lines) ? SALE_COLS_WIDE : SALE_COLS_NORMAL),
-    [lines],
+    () =>
+      cartonTradeFormat
+        ? SALE_COLS_CARTON
+        : hasSixDigitMoney(lines)
+          ? SALE_COLS_WIDE
+          : SALE_COLS_NORMAL,
+    [cartonTradeFormat, lines],
   );
+
+  const cartonSummary = useMemo(() => {
+    if (!cartonTradeFormat) return null;
+    let totalCtn = 0;
+    let totalPcs = 0;
+    let totalTo = 0;
+    let totalTradeLess = 0;
+    for (const l of lines) {
+      const b = cartonLineBreakdown(l);
+      if (b.ppc > 1) totalCtn += l.qty / b.ppc;
+      totalPcs += l.qty;
+      totalTo += b.toAmount;
+      totalTradeLess += b.tradeLessAmount;
+    }
+    return {
+      totalCtn: Math.round(totalCtn * 100) / 100,
+      totalPcs,
+      totalTo: Math.round(totalTo * 100) / 100,
+      totalTradeLess: Math.round(totalTradeLess * 100) / 100,
+    };
+  }, [cartonTradeFormat, lines]);
 
   useEffect(() => {
     if (embedded || paperSizeProp) return;
@@ -506,10 +587,22 @@ export function SaleInvoicePrint({
               <span>{formatNumber(tradeDiscount, 2)}</span>
             </div>
           ) : null}
+          {dmLessAmount > 0 ? (
+            <div className="th-row">
+              <span>D.M Less</span>
+              <span>{formatNumber(dmLessAmount, 2)}</span>
+            </div>
+          ) : null}
           {extraDiscount > 0 ? (
             <div className="th-row">
               <span>Extra discount</span>
               <span>{formatNumber(extraDiscount, 2)}</span>
+            </div>
+          ) : null}
+          {freightAmount > 0 ? (
+            <div className="th-row">
+              <span>Freight</span>
+              <span>+{formatNumber(freightAmount, 2)}</span>
             </div>
           ) : null}
           <div className="th-row th-total">
@@ -660,20 +753,73 @@ export function SaleInvoicePrint({
                       ))}
                     </colgroup>
                     <thead>
-                      <tr>
-                        <th className="ctr">Sr.</th>
-                        <th>ItemName</th>
-                        <th className="num">Qty</th>
-                        <th className="num">Scheme</th>
-                        <th className="num">T/P</th>
-                        <th className="num">Disc %</th>
-                        <th className="num">Disc</th>
-                        <th className="num">Amount</th>
-                      </tr>
+                      {cartonTradeFormat ? (
+                        <tr>
+                          <th className="ctr">S.N</th>
+                          <th>Item Name</th>
+                          <th className="ctr">CTN</th>
+                          <th className="num">QTY PC</th>
+                          <th className="num">T/P</th>
+                          <th className="num">CTN Amt</th>
+                          <th className="num">T.O %</th>
+                          <th className="num">T.Less %</th>
+                          <th className="num">Disc</th>
+                          <th className="num">Amount</th>
+                        </tr>
+                      ) : (
+                        <tr>
+                          <th className="ctr">Sr.</th>
+                          <th>ItemName</th>
+                          <th className="num">Qty</th>
+                          <th className="num">Scheme</th>
+                          <th className="num">T/P</th>
+                          <th className="num">Disc %</th>
+                          <th className="num">Disc</th>
+                          <th className="num">Amount</th>
+                        </tr>
+                      )}
                     </thead>
                     <tbody>
                       {page.pageLines.map((l, i) => {
                         const sr = page.startIndex + i + 1;
+                        if (cartonTradeFormat) {
+                          const b = cartonLineBreakdown(l);
+                          return (
+                            <tr key={`${l.product_code || l.product_name}-${sr}`}>
+                              <td className="ctr">{sr}</td>
+                              <td
+                                className="si-item"
+                                title={itemLabel(l.product_code, l.product_name)}
+                              >
+                                {itemLabel(l.product_code, l.product_name)}
+                              </td>
+                              <td className="ctr">{b.ctnLabel}</td>
+                              <td className="num">{formatNumber(l.qty, 2)}</td>
+                              <td className="num">
+                                {formatNumber(l.tradePrice, 2)}
+                              </td>
+                              <td className="num">
+                                {formatNumber(b.ctnAmount, 2)}
+                              </td>
+                              <td className="num">
+                                {b.toPct > 0
+                                  ? `${formatNumber(b.toPct, 1)}%`
+                                  : "—"}
+                              </td>
+                              <td className="num">
+                                {b.tradeLessPct > 0
+                                  ? `${formatNumber(b.tradeLessPct, 1)}%`
+                                  : "—"}
+                              </td>
+                              <td className="num">
+                                {l.discount > 0
+                                  ? formatNumber(l.discount, 2)
+                                  : "—"}
+                              </td>
+                              <td className="num">{formatNumber(l.amount, 2)}</td>
+                            </tr>
+                          );
+                        }
                         const pct = discPercent(l.qty, l.tradePrice, l.discount);
                         const schemeLabel = formatSchemeLabel(l.scheme, l.bonus);
                         return (
@@ -707,18 +853,70 @@ export function SaleInvoicePrint({
 
                   <div className="si-foot">
                   <div className="si-foot-col si-foot-bill">
-                    <div className="si-row">
-                      <span>Total</span>
-                      <span>{formatNumber(subtotal, 2)}</span>
-                    </div>
-                    <div className="si-row">
-                      <span>Less Trade Discount</span>
-                      <span>{formatNumber(tradeDiscount, 2)}</span>
-                    </div>
-                    <div className="si-row">
-                      <span>Less Extra Discount</span>
-                      <span>{formatNumber(extraDiscount, 2)}</span>
-                    </div>
+                    {cartonTradeFormat && cartonSummary ? (
+                      <>
+                        <div className="si-row">
+                          <span>Total CTN / Qty</span>
+                          <span>
+                            {formatNumber(cartonSummary.totalCtn, 2).replace(
+                              /\.00$/,
+                              "",
+                            )}{" "}
+                            CTN · {formatNumber(cartonSummary.totalPcs, 0)} PC
+                          </span>
+                        </div>
+                        <div className="si-row">
+                          <span>CTN Amount</span>
+                          <span>{formatNumber(subtotal, 2)}</span>
+                        </div>
+                        <div className="si-row">
+                          <span>Less T.O Scheme</span>
+                          <span>{formatNumber(cartonSummary.totalTo, 2)}</span>
+                        </div>
+                        <div className="si-row">
+                          <span>Less Trade Discount</span>
+                          <span>
+                            {formatNumber(cartonSummary.totalTradeLess, 2)}
+                          </span>
+                        </div>
+                        {dmLessAmount > 0 ? (
+                          <div className="si-row">
+                            <span>
+                              Less D.M
+                              {dmLessPct > 0
+                                ? ` (${formatNumber(dmLessPct, 1)}%)`
+                                : ""}
+                            </span>
+                            <span>{formatNumber(dmLessAmount, 2)}</span>
+                          </div>
+                        ) : null}
+                        {freightAmount > 0 ? (
+                          <div className="si-row">
+                            <span>Add Freight</span>
+                            <span>+{formatNumber(freightAmount, 2)}</span>
+                          </div>
+                        ) : null}
+                        <div className="si-row">
+                          <span>Less Extra Discount</span>
+                          <span>{formatNumber(extraDiscount, 2)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="si-row">
+                          <span>Total</span>
+                          <span>{formatNumber(subtotal, 2)}</span>
+                        </div>
+                        <div className="si-row">
+                          <span>Less Trade Discount</span>
+                          <span>{formatNumber(tradeDiscount, 2)}</span>
+                        </div>
+                        <div className="si-row">
+                          <span>Less Extra Discount</span>
+                          <span>{formatNumber(extraDiscount, 2)}</span>
+                        </div>
+                      </>
+                    )}
                     <div className="si-row si-strong">
                       <span>Bill Amount</span>
                       <span>{formatNumber(billAmount, 2)}</span>
@@ -780,20 +978,65 @@ export function SaleInvoicePrint({
                     ))}
                   </colgroup>
                   <thead>
-                    <tr>
-                      <th className="ctr">Sr.</th>
-                      <th>ItemName</th>
-                      <th className="num">Qty</th>
-                      <th className="num">Scheme</th>
-                      <th className="num">T/P</th>
-                      <th className="num">Disc %</th>
-                      <th className="num">Disc</th>
-                      <th className="num">Amount</th>
-                    </tr>
+                    {cartonTradeFormat ? (
+                      <tr>
+                        <th className="ctr">S.N</th>
+                        <th>Item Name</th>
+                        <th className="ctr">CTN</th>
+                        <th className="num">QTY PC</th>
+                        <th className="num">T/P</th>
+                        <th className="num">CTN Amt</th>
+                        <th className="num">T.O %</th>
+                        <th className="num">T.Less %</th>
+                        <th className="num">Disc</th>
+                        <th className="num">Amount</th>
+                      </tr>
+                    ) : (
+                      <tr>
+                        <th className="ctr">Sr.</th>
+                        <th>ItemName</th>
+                        <th className="num">Qty</th>
+                        <th className="num">Scheme</th>
+                        <th className="num">T/P</th>
+                        <th className="num">Disc %</th>
+                        <th className="num">Disc</th>
+                        <th className="num">Amount</th>
+                      </tr>
+                    )}
                   </thead>
                   <tbody>
                     {page.pageLines.map((l, i) => {
                       const sr = page.startIndex + i + 1;
+                      if (cartonTradeFormat) {
+                        const b = cartonLineBreakdown(l);
+                        return (
+                          <tr key={`${l.product_code || l.product_name}-${sr}`}>
+                            <td className="ctr">{sr}</td>
+                            <td
+                              className="si-item"
+                              title={itemLabel(l.product_code, l.product_name)}
+                            >
+                              {itemLabel(l.product_code, l.product_name)}
+                            </td>
+                            <td className="ctr">{b.ctnLabel}</td>
+                            <td className="num">{formatNumber(l.qty, 2)}</td>
+                            <td className="num">{formatNumber(l.tradePrice, 2)}</td>
+                            <td className="num">{formatNumber(b.ctnAmount, 2)}</td>
+                            <td className="num">
+                              {b.toPct > 0 ? `${formatNumber(b.toPct, 1)}%` : "—"}
+                            </td>
+                            <td className="num">
+                              {b.tradeLessPct > 0
+                                ? `${formatNumber(b.tradeLessPct, 1)}%`
+                                : "—"}
+                            </td>
+                            <td className="num">
+                              {l.discount > 0 ? formatNumber(l.discount, 2) : "—"}
+                            </td>
+                            <td className="num">{formatNumber(l.amount, 2)}</td>
+                          </tr>
+                        );
+                      }
                       const pct = discPercent(l.qty, l.tradePrice, l.discount);
                       const schemeLabel = formatSchemeLabel(l.scheme, l.bonus);
                       return (

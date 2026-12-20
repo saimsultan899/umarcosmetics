@@ -63,13 +63,18 @@ export function VouchersView({
   initialData,
   initialParties = [],
   initialOffline = false,
+  cartonTradeFormat = false,
 }: {
   company: Company;
   kind: VoucherKind;
   initialData?: VoucherListResult | null;
   initialParties?: Party[];
   initialOffline?: boolean;
+  cartonTradeFormat?: boolean;
 }) {
+  const allowCustomerIncentive = Boolean(
+    cartonTradeFormat || company.carton_trade_format_enabled,
+  );
   const { vouchers, pagination, parties, loading, refetch } = useVoucherList({
     companyId: company.id,
     kind,
@@ -117,6 +122,30 @@ export function VouchersView({
                 Recovery history
               </Link>
             ) : null}
+            {kind === "CR" && allowCustomerIncentive ? (
+              <CreateDialogButton
+                label="Customer incentive"
+                title="Record customer incentive"
+                description="Credit/deduct incentive from a customer's ledger balance without touching Cash-in-Hand."
+                variant="secondary"
+                size="xl"
+              >
+                <CatalogSlot
+                  ready={initialOffline || parties.length > 0 || catalog.ready}
+                  error={catalog.error}
+                >
+                  <CashReceiptForm
+                    companyId={company.id}
+                    organizationId={company.organization_id}
+                    parties={formParties}
+                    salesmen={catalog.salesmen}
+                    allowIncentive
+                    defaultPaymentMethod="incentive"
+                    onDone={refetch}
+                  />
+                </CatalogSlot>
+              </CreateDialogButton>
+            ) : null}
             <CreateDialogButton
               label={meta.addLabel}
               title={meta.addTitle}
@@ -149,6 +178,7 @@ export function VouchersView({
                     organizationId={company.organization_id}
                     parties={formParties}
                     salesmen={catalog.salesmen}
+                    allowIncentive={allowCustomerIncentive}
                     onDone={refetch}
                   />
                 ) : (
