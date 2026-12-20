@@ -65,6 +65,7 @@ export type SaleInvoiceEdit = {
   salesmanId: string;
   warehouseId: string;
   invoiceDate: string;
+  recoveryDueDate?: string;
   paymentType: PaymentType;
   amountPaid: number;
   walkIn: boolean;
@@ -178,6 +179,9 @@ export function SaleInvoiceForm({
   const [warehouseId, setWarehouseId] = useState(editing?.warehouseId || "");
   const [invoiceDate, setInvoiceDate] = useState(
     editing?.invoiceDate || localDateIso(),
+  );
+  const [recoveryDueDate, setRecoveryDueDate] = useState(
+    editing?.recoveryDueDate || "",
   );
   const [paymentType, setPaymentType] = useState<PaymentType>(
     editing?.paymentType === "partial" || editing?.paymentType === "cash"
@@ -310,6 +314,17 @@ export function SaleInvoiceForm({
         customerRequired
           ? "Select customer, add a product line, and ensure company is set."
           : "Add a product line and ensure company is set.",
+      );
+      return;
+    }
+
+    const dumpedLine = valid.find(
+      (l) => products.find((p) => p.id === l.product_id)?.is_dumped,
+    );
+    if (dumpedLine) {
+      const p = products.find((x) => x.id === dumpedLine.product_id);
+      setError(
+        `${p?.name_en || dumpedLine.product_name || "Selected product"} is dumped / disabled from sale and cannot be sold right now.`,
       );
       return;
     }
@@ -485,6 +500,8 @@ export function SaleInvoiceForm({
           organization_id: organizationId,
           company_id: companyId,
           invoice_date: invoiceDate,
+          recovery_due_date:
+            resolvedPayment === "credit" ? recoveryDueDate || null : null,
           party_id: partyId || null,
           party_name: party?.name_en || (walkInActive ? "Walk-in Customer" : null),
           party_code: party?.party_code || (walkInActive ? "WALKIN" : null),
@@ -691,6 +708,7 @@ export function SaleInvoiceForm({
                 const next = (e.target.value as PaymentType) || "credit";
                 setPaymentType(next);
                 if (next !== "cash") setWalkInCustomer(false);
+                if (next !== "credit") setRecoveryDueDate("");
               }}
             >
               <option value="credit">Credit</option>
@@ -739,6 +757,45 @@ export function SaleInvoiceForm({
             />
           </div>
         ) : null}
+        {paymentType === "credit" ? (
+          <div className="sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Recovery due date</Label>
+              <div className="flex items-center gap-1 text-[10px] font-medium">
+                {[7, 15, 30].map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => {
+                      const base = new Date(`${invoiceDate || localDateIso()}T00:00:00`);
+                      if (!Number.isNaN(base.getTime())) {
+                        base.setDate(base.getDate() + days);
+                        setRecoveryDueDate(base.toISOString().slice(0, 10));
+                      }
+                    }}
+                    className="rounded border border-[var(--border)] bg-white px-1.5 py-0.5 text-[var(--muted)] hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  >
+                    +{days}d
+                  </button>
+                ))}
+                {recoveryDueDate ? (
+                  <button
+                    type="button"
+                    onClick={() => setRecoveryDueDate("")}
+                    className="rounded px-1 py-0.5 text-rose-600 hover:bg-rose-50"
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <Input
+              type="date"
+              value={recoveryDueDate}
+              onChange={(e) => setRecoveryDueDate(e.target.value)}
+            />
+          </div>
+        ) : null}
       </div>
 
       <LineItemsEditor
@@ -751,6 +808,7 @@ export function SaleInvoiceForm({
         partyId={partyId}
         enableBonus={!cartonTradeFormat}
         cartonTradeFormat={cartonTradeFormat}
+        excludeDumped
         warehouseId={warehouseId}
         warehouses={warehouses}
         stockByProduct={stockByProduct}

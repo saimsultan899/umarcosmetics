@@ -106,6 +106,8 @@ export function ProductForm({
   const [expiryAlertDays, setExpiryAlertDays] = useState(() =>
     String(initial?.expiry_alert_days ?? 30),
   );
+  const [isDumped, setIsDumped] = useState(() => Boolean(initial?.is_dumped));
+  const [dumpReason, setDumpReason] = useState(() => initial?.dump_reason ?? "");
 
   useEffect(() => {
     if (!pesticideEnabled || !companyId) return;
@@ -537,17 +539,30 @@ export function ProductForm({
         companyId,
         organizationId,
         cacheStore: "products",
-        cacheRecord: { ...payload, ...pesticidePayload },
+        cacheRecord: {
+          ...payload,
+          ...pesticidePayload,
+          is_dumped: isDumped,
+          dump_reason: isDumped ? dumpReason.trim() || null : null,
+          dumped_at: isDumped ? initial?.dumped_at || new Date().toISOString() : null,
+        },
         payload,
       });
 
-      if (pesticideEnabled && res.source === "server" && res.id) {
+      if (res.source === "server" && res.id) {
+        const dumpPatch = {
+          is_dumped: isDumped,
+          dump_reason: isDumped ? dumpReason.trim() || null : null,
+          dumped_at: isDumped
+            ? initial?.dumped_at || new Date().toISOString()
+            : null,
+        };
         const supabase = createClient();
-        const { error: pestErr } = await supabase
+        const { error: extraErr } = await supabase
           .from("products")
-          .update(pesticidePayload)
+          .update({ ...pesticidePayload, ...dumpPatch })
           .eq("id", res.id);
-        if (pestErr) throw pestErr;
+        if (extraErr) throw extraErr;
       }
 
       setLoading(false);
@@ -991,6 +1006,33 @@ export function ProductForm({
           </div>
         </div>
       ) : null}
+
+      <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[var(--ink)]">
+            <input
+              type="checkbox"
+              checked={isDumped}
+              onChange={(e) => setIsDumped(e.target.checked)}
+              className="h-4 w-4 rounded border-[var(--border)] accent-amber-600"
+            />
+            <span>Dump / Disable from sale (Hold temporarily)</span>
+          </label>
+          <span className="text-xs text-[var(--muted)]">
+            Dumped products stay in stock/catalog but cannot be sold until re-enabled.
+          </span>
+        </div>
+        {isDumped ? (
+          <div className="mt-2">
+            <Label>Hold / Dump reason (optional)</Label>
+            <Input
+              value={dumpReason}
+              onChange={(e) => setDumpReason(e.target.value)}
+              placeholder="e.g. Damaged batch, Quality check, Off-season hold"
+            />
+          </div>
+        ) : null}
+      </div>
 
       {error ? (
         <p className="sm:col-span-2 lg:col-span-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">

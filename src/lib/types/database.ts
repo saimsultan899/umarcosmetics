@@ -73,6 +73,22 @@ export type ProductIngredient = {
   updated_at: string;
 };
 
+export type ProductBatch = {
+  id: string;
+  organization_id: string;
+  company_id: string;
+  product_id: string;
+  warehouse_id: string | null;
+  batch_no: string | null;
+  expiry_date: string | null;
+  opening_qty: number;
+  qty_on_hand: number;
+  source: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
 export type CompanyMember = {
   id: string;
   company_id: string;
@@ -161,6 +177,9 @@ export type Product = {
   batch_no?: string | null;
   expiry_date?: string | null;
   expiry_alert_days?: number | null;
+  is_dumped?: boolean;
+  dump_reason?: string | null;
+  dumped_at?: string | null;
   default_warehouse_id: string | null;
   retail_rate: number;
   purchase_rate: number;

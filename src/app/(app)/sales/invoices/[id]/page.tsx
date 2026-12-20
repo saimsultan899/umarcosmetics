@@ -63,6 +63,7 @@ export default async function SaleInvoiceDetailPage({
         organizationName={invoice.organizationName}
         docNo={invoice.docNo}
         date={invoice.date}
+        recoveryDueDate={invoice.recoveryDueDate}
         printedAt={invoice.printedAt}
         partyCode={invoice.partyCode}
         partyName={invoice.partyName}

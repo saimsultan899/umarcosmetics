@@ -510,6 +510,14 @@ export function PosTerminal({
 
   const addProductToCart = useCallback(
     (product: Product) => {
+      if (posMode === "sale" && product.is_dumped) {
+        setError(
+          product.dump_reason
+            ? `${product.name_en} is dumped (${product.dump_reason}) and cannot be sold.`
+            : `${product.name_en} is dumped / disabled from sale right now.`,
+        );
+        return;
+      }
       setError(null);
       const rate = pickProductRate(product, priceMode);
       setCart((prev) => {
@@ -546,7 +554,7 @@ export function PosTerminal({
       setScanStatus(`Added ${product.name_en}`);
       window.requestAnimationFrame(() => searchInputRef.current?.focus());
     },
-    [priceMode, triggerHighlight],
+    [posMode, priceMode, triggerHighlight],
   );
 
   const handleBarcodeScan = useCallback(
@@ -570,6 +578,7 @@ export function PosTerminal({
     const hits: Array<{ product: Product; matchedIngredient?: string }> = [];
     for (const p of catalog.products) {
       if (p.is_active === false) continue;
+      if (posMode === "sale" && p.is_dumped) continue;
       if (selectedCategory !== "ALL") {
         const cat = (p.category_group || p.product_type || "").trim();
         if (cat !== selectedCategory) continue;
@@ -605,7 +614,7 @@ export function PosTerminal({
       hits.push({ product: p, matchedIngredient });
     }
     return hits;
-  }, [catalog.products, searchQuery, selectedCategory]);
+  }, [catalog.products, posMode, searchQuery, selectedCategory]);
 
   const findExactProduct = useCallback(
     (q: string) => findProductByCodeOrBarcode(catalog.products, q),

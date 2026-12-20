@@ -167,6 +167,8 @@ type LineItemsEditorProps = {
   showCompanyPicker?: boolean;
   /** Purchase: only list / scan products belonging to the selected company warehouse. */
   filterByWarehouse?: boolean;
+  /** Sales: exclude & block dumped products from being sold. */
+  excludeDumped?: boolean;
   extraDiscount?: string;
   onExtraDiscountChange?: (value: string) => void;
   /** Purchase: add difference so bill matches company invoice amount. */
@@ -210,6 +212,7 @@ export const LineItemsEditor = forwardRef<
     /** Show company control above product lines (sale invoice). */
     showCompanyPicker = false,
     filterByWarehouse = false,
+    excludeDumped = false,
     /** Optional document-level extra discount (invoice / return footer). */
     extraDiscount,
     onExtraDiscountChange,
@@ -679,6 +682,16 @@ export const LineItemsEditor = forwardRef<
     }
 
     const product = await lookupProduct(trimmed);
+    if (product && excludeDumped && product.is_dumped) {
+      await applyProductToDraft(null);
+      setHint(
+        product.dump_reason
+          ? `Dumped (${product.dump_reason}) — cannot sell right now`
+          : "This product is dumped / disabled from sale right now",
+      );
+      return null;
+    }
+
     if (product && acceptsProduct(product)) {
       await applyProductToDraft(product);
       return product;
@@ -780,6 +793,15 @@ export const LineItemsEditor = forwardRef<
     }
 
     const catalog = catalogProduct(found);
+    if (excludeDumped && catalog.is_dumped) {
+      setHint(
+        catalog.dump_reason
+          ? `Dumped (${catalog.dump_reason}) — cannot sell right now`
+          : "This product is dumped / disabled from sale right now",
+      );
+      requestAnimationFrame(() => focusField(codeRef.current));
+      return;
+    }
     rememberWarehouse(catalog);
 
     const existing = [...linesRef.current]
@@ -1115,6 +1137,7 @@ export const LineItemsEditor = forwardRef<
     const byId = new Map<string, Product>();
     for (const product of [...products, ...foundProducts]) {
       if (!product?.id) continue;
+      if (excludeDumped && product.is_dumped) continue;
       if (
         filterByWarehouse &&
         effectiveWarehouseId &&
@@ -1125,7 +1148,7 @@ export const LineItemsEditor = forwardRef<
       byId.set(product.id, product);
     }
     return [...byId.values()];
-  }, [products, foundProducts, filterByWarehouse, effectiveWarehouseId]);
+  }, [products, foundProducts, excludeDumped, filterByWarehouse, effectiveWarehouseId]);
 
   function onProductSearch(raw: string) {
     if (productSearchTimer.current) clearTimeout(productSearchTimer.current);

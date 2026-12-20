@@ -7,6 +7,10 @@ import {
 } from "@/components/analytics/charts";
 import { StatCard, StatsGrid } from "@/components/analytics/stat-card";
 import { DashboardStatsPanel } from "@/components/dashboard/dashboard-stats-panel";
+import {
+  RecoveryDueAlertsCard,
+  type RecoveryDueAlertRow,
+} from "@/components/dashboard/recovery-due-alerts-card";
 import { OfflineDashboard } from "@/components/dashboard/offline-dashboard";
 import { QuickShortcuts } from "@/components/dashboard/quick-shortcuts";
 import { requireCompanyContext } from "@/lib/auth";
@@ -56,6 +60,12 @@ export default async function DashboardPage() {
     .eq("status", "open")
     .order("created_at", { ascending: false })
     .limit(8);
+
+  const recoveryDueAlertsPromise = supabase.rpc("get_recovery_due_alerts", {
+    p_company_id: company.id,
+    p_as_of: today,
+    p_upcoming_days: 7,
+  });
 
   const cloud = await Promise.race([
     Promise.all([
@@ -215,10 +225,14 @@ export default async function DashboardPage() {
     .filter((r) => r.expense_date >= lastNDates(7)[0])
     .reduce((s, r) => s + Number(r.amount || 0), 0);
 
-  const { data: openOrderRows, error: openOrderError } = await openOrdersPromise;
+  const [{ data: openOrderRows, error: openOrderError }, recoveryDueResult] =
+    await Promise.all([openOrdersPromise, recoveryDueAlertsPromise]);
   const openOrders = openOrderError
     ? []
     : ((openOrderRows || []) as unknown as SaleOrderQueryRow[]).map(mapSaleOrder);
+  const recoveryDueAlerts = (
+    recoveryDueResult.error ? [] : recoveryDueResult.data || []
+  ) as RecoveryDueAlertRow[];
 
   return (
     <div className="animate-rise min-w-0 space-y-4">
@@ -294,6 +308,10 @@ export default async function DashboardPage() {
           />
         </StatsGrid>
       </DashboardStatsPanel>
+
+      {recoveryDueAlerts.length > 0 ? (
+        <RecoveryDueAlertsCard rows={recoveryDueAlerts} />
+      ) : null}
 
       <ChartCard
         title="Open salesman orders"

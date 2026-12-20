@@ -238,6 +238,9 @@ export function PostedDocumentEditor({
           salesmanId: String(doc.salesman_id || ""),
           warehouseId: String(doc.warehouse_id || ""),
           invoiceDate: asDate(doc.invoice_date),
+          recoveryDueDate: doc.recovery_due_date
+            ? asDate(doc.recovery_due_date)
+            : "",
           paymentType: payment,
           amountPaid: paid,
           walkIn: String(party?.party_code || "").toUpperCase() === "WALKIN",

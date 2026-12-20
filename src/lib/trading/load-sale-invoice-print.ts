@@ -9,6 +9,7 @@ export type SaleInvoicePrintData = {
   companyId: string;
   docNo: string;
   date: string;
+  recoveryDueDate: string | null;
   printedAt: string | null;
   partyCode: string | null;
   partyName: string | null;
@@ -174,6 +175,9 @@ export async function loadSaleInvoicePrintData(
     companyId: opts.companyId,
     docNo: String(invoice.invoice_no || invoice.id),
     date: String(invoice.invoice_date || ""),
+    recoveryDueDate: (invoice as { recovery_due_date?: string | null }).recovery_due_date
+      ? String((invoice as { recovery_due_date?: string | null }).recovery_due_date).slice(0, 10)
+      : null,
     printedAt: invoice.created_at ?? null,
     partyCode: partyObj?.party_code ?? null,
     partyName: partyObj?.name_en ?? null,

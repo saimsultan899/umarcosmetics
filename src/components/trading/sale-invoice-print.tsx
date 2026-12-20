@@ -169,6 +169,7 @@ export function SaleInvoicePrint({
   organizationName = null,
   docNo,
   date,
+  recoveryDueDate = null,
   printedAt,
   partyCode,
   partyName,
@@ -207,6 +208,7 @@ export function SaleInvoicePrint({
   organizationName?: string | null;
   docNo: string;
   date: string;
+  recoveryDueDate?: string | null;
   /** Invoice created_at — used for time on the bill. */
   printedAt?: string | null;
   partyCode?: string | null;
@@ -719,6 +721,12 @@ export function SaleInvoicePrint({
                         <div>
                           <span className="si-k">Sector:</span>{" "}
                           <span className="si-v">{sector}</span>
+                        </div>
+                      ) : null}
+                      {recoveryDueDate ? (
+                        <div className="si-meta-nowrap">
+                          <span className="si-k">Due Date:</span>{" "}
+                          <span className="si-v">{formatDateLabel(recoveryDueDate)}</span>
                         </div>
                       ) : null}
                     </div>

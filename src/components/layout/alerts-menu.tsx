@@ -1,6 +1,8 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { formatReportInvNo } from "@/lib/reports/helpers";
+import { formatPkr } from "@/lib/utils";
 import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,6 +47,17 @@ export function AlertsMenu({ companyId }: { companyId?: string | null }) {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [recoveryAlerts, setRecoveryAlerts] = useState<
+    Array<{
+      invoice_id: string;
+      invoice_no: string;
+      recovery_due_date: string;
+      party_name: string;
+      bill_due: number;
+      days_diff: number;
+      urgency: "overdue" | "due_today" | "upcoming";
+    }>
+  >([]);
   const [ringing, setRinging] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 0 });
 
@@ -93,13 +106,24 @@ export function AlertsMenu({ companyId }: { companyId?: string | null }) {
     if (!companyId) return;
     try {
       const supabase = createClient();
-      const { data } = await supabase
-        .from("notifications")
-        .select("id, title, body, href, alert_type, is_read, created_at, meta")
-        .eq("company_id", companyId)
-        .order("created_at", { ascending: false })
-        .limit(20);
+      const today = new Date().toISOString().slice(0, 10);
+      const [{ data }, dueRes] = await Promise.all([
+        supabase
+          .from("notifications")
+          .select("id, title, body, href, alert_type, is_read, created_at, meta")
+          .eq("company_id", companyId)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        supabase.rpc("get_recovery_due_alerts", {
+          p_company_id: companyId,
+          p_as_of: today,
+          p_upcoming_days: 7,
+        }),
+      ]);
       mergeNotes((data as Note[]) || [], { announce: true });
+      if (!dueRes.error && Array.isArray(dueRes.data)) {
+        setRecoveryAlerts(dueRes.data);
+      }
     } catch {
       // offline silent fallback
     }
@@ -191,7 +215,10 @@ export function AlertsMenu({ companyId }: { companyId?: string | null }) {
     };
   }, [open]);
 
-  const unread = notes.filter((n) => !n.is_read).length;
+  const urgentRecoveryCount = recoveryAlerts.filter(
+    (r) => r.urgency === "overdue" || r.urgency === "due_today",
+  ).length;
+  const unread = notes.filter((n) => !n.is_read).length + urgentRecoveryCount;
 
   async function refreshAlerts() {
     if (!companyId) return;
@@ -267,6 +294,46 @@ export function AlertsMenu({ companyId }: { companyId?: string | null }) {
                 </div>
               </div>
               <div className="max-h-80 space-y-1 overflow-y-auto">
+                {recoveryAlerts.length > 0 ? (
+                  <div className="mb-1 space-y-1 border-b border-[var(--border)] pb-2">
+                    <p className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                      Customer recovery due
+                    </p>
+                    {recoveryAlerts.slice(0, 5).map((r) => (
+                      <Link
+                        key={r.invoice_id}
+                        href="/vouchers/cash-receipt"
+                        onClick={() => setOpen(false)}
+                        className="block rounded-[var(--radius-sm)] bg-amber-50/70 px-3 py-2 hover:bg-amber-100/70"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-[var(--ink)]">
+                            {r.party_name}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              r.urgency === "overdue"
+                                ? "bg-rose-100 text-rose-800"
+                                : r.urgency === "due_today"
+                                  ? "bg-amber-200 text-amber-900"
+                                  : "bg-sky-100 text-sky-800"
+                            }`}
+                          >
+                            {r.urgency === "overdue"
+                              ? `${Math.abs(r.days_diff)}d overdue`
+                              : r.urgency === "due_today"
+                                ? "Today"
+                                : `In ${r.days_diff}d`}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                          {formatReportInvNo(r.invoice_no) || r.invoice_no} · Due{" "}
+                          {r.recovery_due_date} · {formatPkr(r.bill_due)}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
                 {notes.length ? (
                   notes.map((n) => (
                     <Link
@@ -293,11 +360,11 @@ export function AlertsMenu({ companyId }: { companyId?: string | null }) {
                       ) : null}
                     </Link>
                   ))
-                ) : (
+                ) : recoveryAlerts.length === 0 ? (
                   <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">
                     No alerts. You&apos;re clear.
                   </p>
-                )}
+                ) : null}
               </div>
             </div>
           </div>,

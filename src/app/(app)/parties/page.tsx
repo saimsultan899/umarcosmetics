@@ -4,6 +4,7 @@ import { effectivePermissions } from "@/lib/access/permissions";
 import {
   hasCustomerCropsAccess,
   hasImportAccess,
+  hasPesticideAccess,
   requireCompanyContext,
 } from "@/lib/auth";
 import { LIST_STATS_COOKIE } from "@/lib/list-stats-revision";
@@ -49,6 +50,7 @@ export default async function PartiesPage({
           permissions.includes("edit_customers")
         }
         cropsEnabled={hasCustomerCropsAccess(profile, user)}
+        pesticideEnabled={hasPesticideAccess(profile, user)}
         canDelete={
           membership?.role === "org_admin" ||
           Boolean(profile?.is_super_admin)

@@ -15,7 +15,7 @@ import { DetailField, RowActions } from "@/components/ui/row-actions";
 import { useSearchInput, useUrlTableState } from "@/hooks/use-url-table-state";
 import type { PaginationMeta } from "@/lib/pagination";
 import type { ProductListStats } from "@/lib/queries/products";
-import type { Product, Warehouse } from "@/lib/types/database";
+import type { Product, ProductBatch, Warehouse } from "@/lib/types/database";
 import { formatProductBarcodes } from "@/lib/barcode/product-barcodes";
 import { getProductExpiryStatus } from "@/lib/products/expiry-status";
 import { formatProductPurchaseDiscount } from "@/lib/pricing/discounts";
@@ -27,13 +27,14 @@ import { hasLocalSqlite, localUpsertMaster } from "@/lib/offline/sqlite-client";
 import { bumpListStatsRevision } from "@/lib/list-stats-revision";
 import { createClient } from "@/lib/supabase/client";
 import { AlertTriangle, Package, Tags } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 function productFields(
   p: Product,
   companyName: string,
   onHandQty: number,
   pesticideEnabled = false,
+  batches: ProductBatch[] = [],
 ): DetailField[] {
   const base: DetailField[] = [
     { label: "Code", value: p.code },
@@ -83,7 +84,15 @@ function productFields(
           ? formatNumber(p.reorder_level, 0)
           : "—",
     },
-    { label: "Status", value: p.is_active ? "Active" : "Inactive" },
+      { label: "Status", value: p.is_active ? "Active" : "Inactive" },
+      {
+        label: "Sale hold (Dump)",
+        value: p.is_dumped
+          ? p.dump_reason
+            ? `Dumped — ${p.dump_reason}`
+            : "Dumped (cannot sell)"
+          : "Open for sale",
+      },
   ];
   if (pesticideEnabled) {
     base.push(
@@ -109,6 +118,19 @@ function productFields(
           ? `${p.expiry_alert_days ?? 30} days before expiry`
           : "—",
       },
+      ...(batches.length > 0
+        ? [
+            {
+              label: `Batches (${batches.length})`,
+              value: batches
+                .map(
+                  (b) =>
+                    `${formatNumber(b.opening_qty, 0)} · ${b.batch_no || "No batch"} · ${b.expiry_date || "No expiry"}`,
+                )
+                .join(" | "),
+            },
+          ]
+        : []),
     );
   }
   return base;
@@ -156,6 +178,40 @@ export function ProductsTable({
       (id && map.get(id)) || "—";
   }, [warehouses]);
 
+  const [batchesByProduct, setBatchesByProduct] = useState<
+    Record<string, ProductBatch[]>
+  >({});
+
+  useEffect(() => {
+    if (!pesticideEnabled || !companyId || !products.length) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    let cancelled = false;
+    const ids = products.map((p) => p.id);
+    void (async () => {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase
+          .from("product_batches")
+          .select("*")
+          .eq("company_id", companyId)
+          .in("product_id", ids)
+          .order("expiry_date", { ascending: true, nullsFirst: false })
+          .order("sort_order", { ascending: true });
+        if (cancelled || !data) return;
+        const grouped: Record<string, ProductBatch[]> = {};
+        for (const row of data as ProductBatch[]) {
+          (grouped[row.product_id] ??= []).push(row);
+        }
+        setBatchesByProduct(grouped);
+      } catch {
+        // Ignore if table not yet migrated
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pesticideEnabled, companyId, products]);
+
   const companyBars = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of products) {
@@ -187,6 +243,28 @@ export function ProductsTable({
         await localUpsertMaster("products", { ...product, is_active: isActive }).catch(() => {});
       }
       await putCachedRow("products", companyId, payload).catch(() => {});
+    }
+  }
+
+  async function setDumped(product: Product, nextDumped: boolean) {
+    const patch = {
+      is_dumped: nextDumped,
+      dump_reason: nextDumped ? product.dump_reason || "Disabled from sale" : null,
+      dumped_at: nextDumped ? new Date().toISOString() : null,
+    };
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("products")
+        .update(patch)
+        .eq("id", product.id);
+      if (error) throw new Error(error.message);
+      await putCachedRow("products", companyId, { ...product, ...patch }).catch(() => {});
+      bumpListStatsRevision();
+      onChanged?.();
+    } catch {
+      await putCachedRow("products", companyId, { ...product, ...patch }).catch(() => {});
+      onChanged?.();
     }
   }
 
@@ -293,6 +371,7 @@ export function ProductsTable({
                 options={[
                   { value: "", label: "All products" },
                   { value: "reorder", label: "Low / reorder stock" },
+                  { value: "dumped", label: "Dumped (on hold)" },
                   ...(pesticideEnabled
                     ? [{ value: "expiring", label: "Expiring / Expired" }]
                     : []),
@@ -339,6 +418,28 @@ export function ProductsTable({
                           {!p.is_active ? (
                             <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--muted)]">
                               Inactive
+                            </span>
+                          ) : null}
+                          {p.is_dumped ? (
+                            <span
+                              className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-900 ring-1 ring-amber-300"
+                              title={p.dump_reason || "Disabled from sale"}
+                            >
+                              Dumped
+                            </span>
+                          ) : null}
+                          {pesticideEnabled &&
+                          (batchesByProduct[p.id]?.length || 0) > 1 ? (
+                            <span
+                              className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200"
+                              title={(batchesByProduct[p.id] || [])
+                                .map(
+                                  (b) =>
+                                    `${b.opening_qty} · ${b.batch_no || "No batch"} · ${b.expiry_date || "No expiry"}`,
+                                )
+                                .join("\n")}
+                            >
+                              {batchesByProduct[p.id].length} batches
                             </span>
                           ) : null}
                           {pesticideEnabled
@@ -445,6 +546,7 @@ export function ProductsTable({
                             warehouseName(p.default_warehouse_id),
                             Number(stockQtyById?.[p.id] || 0),
                             pesticideEnabled,
+                            batchesByProduct[p.id] || [],
                           )}
                           allowEdit={canEdit}
                           allowDelete={
@@ -471,6 +573,24 @@ export function ProductsTable({
                             onClick={() => void setActive(p.id, true)}
                           >
                             Restore
+                          </button>
+                        ) : null}
+                        {canEdit || canInactivate ? (
+                          <button
+                            type="button"
+                            className={
+                              p.is_dumped
+                                ? "ml-1.5 text-xs font-medium text-emerald-700 hover:underline"
+                                : "ml-1.5 text-xs font-medium text-amber-700 hover:underline"
+                            }
+                            onClick={() => void setDumped(p, !p.is_dumped)}
+                            title={
+                              p.is_dumped
+                                ? "Enable product for sale again"
+                                : "Dump / hold product from sale temporarily"
+                            }
+                          >
+                            {p.is_dumped ? "Enable sale" : "Dump"}
                           </button>
                         ) : null}
                       </td>

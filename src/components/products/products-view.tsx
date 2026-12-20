@@ -2,6 +2,7 @@
 
 import { ProductForm } from "@/components/forms/product-form";
 import { ImportProductsDialog } from "@/components/import/import-products-dialog";
+import { BulkOpeningStockButton } from "@/components/products/bulk-opening-stock-dialog";
 import { ShareProductListButton } from "@/components/products/share-product-list-dialog";
 import { ProductsTable } from "@/components/tables/products-table";
 import {
@@ -98,6 +99,13 @@ export function ProductsView({
             </Link>
             {canEdit ? (
               <>
+                {pesticideEnabled && !initialOffline ? (
+                  <BulkOpeningStockButton
+                    companyId={company.id}
+                    warehouses={warehouses}
+                    onSaved={refetch}
+                  />
+                ) : null}
                 {canImport ? (
                   <CreateDialogButton
                     label="Import products"

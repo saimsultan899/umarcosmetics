@@ -4,6 +4,7 @@ import { ImportCustomersDialog } from "@/components/import/import-customers-dial
 import { LocationListsManager } from "@/components/forms/location-lists-manager";
 import { PartyForm } from "@/components/forms/party-form";
 import { ArrangeShopsButton } from "@/components/parties/arrange-shops-dialog";
+import { BulkOpeningBalancesButton } from "@/components/parties/bulk-opening-balances-dialog";
 import { PartiesTable } from "@/components/tables/parties-table";
 import {
   CreateDialogButton,
@@ -80,6 +81,7 @@ export function PartiesView({
   canImport = false,
   canDelete = false,
   cropsEnabled = false,
+  pesticideEnabled = false,
 }: {
   company: Company;
   initialData?: PartyListResult | null;
@@ -89,6 +91,7 @@ export function PartiesView({
   canImport?: boolean;
   canDelete?: boolean;
   cropsEnabled?: boolean;
+  pesticideEnabled?: boolean;
 }) {
   const searchParams = useSearchParams();
   const view = searchParams.get("view");
@@ -164,6 +167,19 @@ export function PartiesView({
                   sectorOptions={currentData.sectorOptions}
                 />
               </CreateDialogButton>
+            ) : null}
+            {canEdit && pesticideEnabled && !initialOffline && view !== "ledger" ? (
+              <BulkOpeningBalancesButton
+                companyId={company.id}
+                defaultSubtype={
+                  type === "customer"
+                    ? "customer"
+                    : type === "supplier"
+                      ? "supplier"
+                      : undefined
+                }
+                onSaved={refetch}
+              />
             ) : null}
             {canEdit && type === "customer" && canImport ? (
               <CreateDialogButton
