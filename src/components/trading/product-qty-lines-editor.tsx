@@ -419,6 +419,22 @@ export const ProductQtyLinesEditor = forwardRef<
             0,
           )}
         </span>
+        {lines.some((line) => {
+          const p = productById.get(line.product_id);
+          return p && Number(p.packing || 1) > 1;
+        }) ? (
+          <span className="ml-3 text-[var(--muted)]">
+            Total cartons{" "}
+            {formatNumber(
+              lines.reduce((sum, line) => {
+                const p = productById.get(line.product_id);
+                const packing = Number(p?.packing || 1);
+                return packing > 1 ? sum + Number(line.qty || 0) / packing : sum;
+              }, 0),
+              2,
+            )}
+          </span>
+        ) : null}
       </p>
     </div>
   );

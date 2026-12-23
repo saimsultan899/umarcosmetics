@@ -504,7 +504,11 @@ export function ReturnForm({
       warehouses.find((w) => w.id === warehouseId)?.default_supplier_id || "";
     const payablePartyId =
       kind === "purchase" && buyFrom === "company" ? companyVendorId : partyId;
-    if (!warehouseId || valid.length === 0 || !payablePartyId) {
+    if (
+      (kind === "purchase" && !warehouseId) ||
+      valid.length === 0 ||
+      !payablePartyId
+    ) {
       setError(
         kind === "purchase"
           ? buyFrom === "company"
@@ -512,7 +516,7 @@ export function ReturnForm({
               ? "Select a company and at least one line."
               : "This company has no vendor linked. Link a vendor on the company, or choose Return to Vendor."
             : "Select a vendor, a company, and at least one line."
-          : "Select customer, company, and at least one line (Enter/Add on the draft row).",
+          : "Select customer and at least one line (Enter/Add on the draft row).",
       );
       return;
     }

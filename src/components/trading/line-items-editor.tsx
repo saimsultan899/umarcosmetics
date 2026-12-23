@@ -1900,7 +1900,11 @@ export const LineItemsEditor = forwardRef<
           <span className="font-semibold">
             {formatNumber(lines.length, 0)} products
           </span>
-          {showDualCartonQty ? (
+          {showDualCartonQty ||
+          (rateField === "purchase_rate" &&
+            lines.some((line) =>
+              hasCartonPacking(productById.get(line.product_id)?.packing ?? 1),
+            )) ? (
             <span className="ml-3 text-[var(--muted)]">
               Total CTN{" "}
               {formatNumber(
@@ -1908,7 +1912,7 @@ export const LineItemsEditor = forwardRef<
                   const ppc = piecesPerCarton(
                     productById.get(line.product_id)?.packing ?? 1,
                   );
-                  return sum + Number(line.qty || 0) / ppc;
+                  return ppc > 1 ? sum + Number(line.qty || 0) / ppc : sum;
                 }, 0),
                 2,
               )}

@@ -47,6 +47,11 @@ function applyProductView(query: any, view: ProductViewFilter) {
   return query;
 }
 
+function applyProductGroup(query: any, group: string) {
+  if (group) return query.eq("category_group", group);
+  return query;
+}
+
 function applyProductSearch(query: any, q: string) {
   const term = escapeIlike(q);
   if (!term) return query;
@@ -80,6 +85,7 @@ async function loadProductSummary(
   companyId: string,
   view: ProductViewFilter,
   warehouseId: string,
+  group: string,
   q: string,
 ): Promise<ProductSummary> {
   let valueQuery = supabase
@@ -91,6 +97,7 @@ async function loadProductSummary(
     .limit(10000);
   valueQuery = applyProductView(valueQuery, view);
   valueQuery = applyProductWarehouse(valueQuery, warehouseId);
+  valueQuery = applyProductGroup(valueQuery, group);
   valueQuery = applyProductSearch(valueQuery, q);
 
   const [{ data: balances }, { data: valued }, { data: warehouses }] =
@@ -241,6 +248,7 @@ export async function fetchProductList(
   const q = spString(searchParams, "q") || "";
   const view = (spString(searchParams, "view") || "all") as ProductViewFilter;
   const warehouseId = spString(searchParams, "warehouse") || "";
+  const group = (spString(searchParams, "group") || "").trim();
 
   let listQuery = supabase
     .from("products")
@@ -248,6 +256,7 @@ export async function fetchProductList(
     .eq("company_id", companyId);
   listQuery = applyProductView(listQuery, view);
   listQuery = applyProductWarehouse(listQuery, warehouseId);
+  listQuery = applyProductGroup(listQuery, group);
   listQuery = applyProductSearch(listQuery, q);
 
   const summaryKey = JSON.stringify({
@@ -255,6 +264,7 @@ export async function fetchProductList(
     rev: opts?.statsRevision || "",
     view,
     warehouseId,
+    group,
     q,
   });
 
@@ -264,7 +274,7 @@ export async function fetchProductList(
       : listQuery.order("code", { ascending: true })
     ).range(from, to),
     rememberStats(summaryKey, () =>
-      loadProductSummary(supabase, companyId, view, warehouseId, q),
+      loadProductSummary(supabase, companyId, view, warehouseId, group, q),
     ),
   ]);
 

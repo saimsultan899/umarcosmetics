@@ -18,6 +18,7 @@ import type { ProductListStats } from "@/lib/queries/products";
 import type { Product, ProductBatch, Warehouse } from "@/lib/types/database";
 import { formatProductBarcodes } from "@/lib/barcode/product-barcodes";
 import { getProductExpiryStatus } from "@/lib/products/expiry-status";
+import { PESTICIDE_GROUPS } from "@/lib/products/pesticide-groups";
 import { formatProductPurchaseDiscount } from "@/lib/pricing/discounts";
 import { formatUomCompact, hasCartonPacking } from "@/lib/pricing/uom";
 import { formatNumber, formatPkr } from "@/lib/utils";
@@ -97,6 +98,10 @@ function productFields(
   if (pesticideEnabled) {
     base.push(
       {
+        label: "Pesticide Group",
+        value: p.category_group || "—",
+      },
+      {
         label: "Active Ingredients",
         value: p.ingredients?.length ? p.ingredients.join(", ") : "—",
       },
@@ -169,7 +174,7 @@ export function ProductsTable({
   onChanged?: () => void;
 }) {
   const { q, isPending, setPage, setPageSize, setQuery, setFilter, filters } =
-    useUrlTableState(["warehouse", "view"]);
+    useUrlTableState(["warehouse", "view", "group"]);
   const search = useSearchInput(q, setQuery);
   const lowSet = useMemo(() => new Set(lowStockCodes || []), [lowStockCodes]);
   const warehouseName = useMemo(() => {
@@ -379,6 +384,26 @@ export function ProductsTable({
                 loading={isPending}
                 onChange={(value) => setFilter("view", value)}
               />
+              {pesticideEnabled ? (
+                <TableFilterSelect
+                  label="Group"
+                  value={filters.group || ""}
+                  options={[
+                    { value: "", label: "All groups" },
+                    ...Array.from(
+                      new Set([
+                        ...PESTICIDE_GROUPS,
+                        ...products
+                          .map((p) => (p.category_group || "").trim())
+                          .filter(Boolean),
+                        ...(filters.group ? [filters.group] : []),
+                      ]),
+                    ).map((g) => ({ value: g, label: g })),
+                  ]}
+                  loading={isPending}
+                  onChange={(value) => setFilter("group", value)}
+                />
+              ) : null}
             </div>
           }
         />
@@ -465,9 +490,15 @@ export function ProductsTable({
                             : null}
                         </div>
                         {pesticideEnabled &&
-                        ((p.ingredients && p.ingredients.length > 0) ||
+                        (p.category_group ||
+                          (p.ingredients && p.ingredients.length > 0) ||
                           (p.crop_types && p.crop_types.length > 0)) ? (
                           <div className="mt-1 flex flex-wrap gap-1">
+                            {p.category_group ? (
+                              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-200">
+                                {p.category_group}
+                              </span>
+                            ) : null}
                             {(p.ingredients || []).map((ing) => (
                               <span
                                 key={ing}

@@ -193,6 +193,7 @@ export function BulkOpeningStockDialog({
       const hay = [
         d.product.code,
         d.product.name_en,
+        d.product.category_group || "",
         ...(d.product.ingredients || []),
         ...d.batches.map((b) => b.batch_no),
       ]
@@ -466,6 +467,11 @@ export function BulkOpeningStockDialog({
                         <div className="font-medium text-[var(--ink)]">
                           {d.product.name_en}
                         </div>
+                        {d.product.category_group ? (
+                          <span className="mt-0.5 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-200">
+                            {d.product.category_group}
+                          </span>
+                        ) : null}
                         {d.batches.length > 1 ? (
                           <div className="mt-0.5 text-[11px] font-semibold text-emerald-700">
                             Total: {formatNumber(rowQty, 2)} ({d.batches.length}{" "}

@@ -23,6 +23,7 @@ import {
   validateProductIdentity,
   type ProductIdentityRow,
 } from "@/lib/products/validate-identity";
+import { PESTICIDE_GROUPS } from "@/lib/products/pesticide-groups";
 import { createClient } from "@/lib/supabase/client";
 import type { Product, ProductIngredient, Warehouse } from "@/lib/types/database";
 import { AMOUNT_PLACEHOLDER, AMOUNT_STEP } from "@/lib/utils";
@@ -679,10 +680,12 @@ export function ProductForm({
         <Label>Manufacturer</Label>
         <Input value={form.manufacturer} onChange={(e) => set("manufacturer", e.target.value)} placeholder="KEUNE" />
       </div>
-      <div>
-        <Label>Group / Category</Label>
-        <Input value={form.category_group} onChange={(e) => set("category_group", e.target.value)} />
-      </div>
+      {!pesticideEnabled ? (
+        <div>
+          <Label>Group / Category</Label>
+          <Input value={form.category_group} onChange={(e) => set("category_group", e.target.value)} />
+        </div>
+      ) : null}
       <div>
         <Label>Company</Label>
         <Select
@@ -796,6 +799,35 @@ export function ProductForm({
             <span className="text-xs font-semibold uppercase tracking-wider text-emerald-900">
               Pesticide / Agro Details
             </span>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Pesticide Group (e.g. Insecticide, Weedicide, Fungicide)</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {PESTICIDE_GROUPS.map((grp) => {
+                const selected =
+                  form.category_group.trim().toLowerCase() === grp.toLowerCase();
+                return (
+                  <button
+                    key={grp}
+                    type="button"
+                    onClick={() => set("category_group", selected ? "" : grp)}
+                    className={
+                      selected
+                        ? "rounded-full bg-sky-700 px-2.5 py-1 text-xs font-medium text-white"
+                        : "rounded-full border border-sky-300 bg-white px-2.5 py-1 text-xs font-medium text-sky-900 hover:bg-sky-50"
+                    }
+                  >
+                    {grp}
+                  </button>
+                );
+              })}
+            </div>
+            <Input
+              value={form.category_group}
+              onChange={(e) => set("category_group", e.target.value)}
+              placeholder="Or type custom group..."
+            />
           </div>
 
           <div className="space-y-2">
