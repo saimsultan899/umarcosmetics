@@ -15,6 +15,7 @@ import {
   fetchLastReceivedBeforeVoucher,
   fetchSectorLastReceived,
 } from "@/lib/reports/sector-last-received";
+import { fetchRecoverySheet } from "@/lib/queries/recovery-sheet";
 import { createClient } from "@/lib/supabase/client";
 import type { SalesmanOption } from "@/lib/queries/salesmen";
 import type { Party } from "@/lib/types/database";
@@ -354,17 +355,14 @@ export function CashReceiptForm({
           });
         }
 
-        const { data: balances } = await supabase.rpc("get_recovery_sheet", {
-          p_company_id: companyId,
-          p_as_of: date,
-          p_city: city || null,
-          p_route: sector || null,
+        const balances = await fetchRecoverySheet(supabase, {
+          companyId,
+          asOf: date,
+          city: city || null,
+          route: sector || null,
         });
         const balanceById = new Map<string, number>();
-        for (const row of (balances || []) as Array<{
-          party_id: string;
-          balance: number | string;
-        }>) {
+        for (const row of balances) {
           if (row.party_id) {
             balanceById.set(row.party_id, Number(row.balance || 0));
           }

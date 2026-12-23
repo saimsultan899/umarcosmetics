@@ -11,6 +11,7 @@ import { requireCompanyContext } from "@/lib/auth";
 import { effectivePermissions } from "@/lib/access/permissions";
 import { normalizeReportDateRange } from "@/lib/dates";
 import { LIST_STATS_COOKIE, rememberStats } from "@/lib/list-stats-revision";
+import { fetchRecoverySheet } from "@/lib/queries/recovery-sheet";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import { cookies } from "next/headers";
 import { formatCompactPkr, formatPkr} from "@/lib/utils";
@@ -112,14 +113,12 @@ export default async function AccountsReportPage({
     );
   }
 
-  const { data: sheet } = await supabase.rpc("get_recovery_sheet", {
-    p_company_id: company.id,
-    p_as_of: to,
-    p_city: null,
-    p_route: null,
+  const sheet = await fetchRecoverySheet(supabase, {
+    companyId: company.id,
+    asOf: to,
   });
 
-  const all = (sheet || []) as BalanceRow[];
+  const all = sheet as BalanceRow[];
   const sectorOptions = distinctSectors(all.map((r) => r.route));
   const filtered = all.filter((r) => {
     if (sector && (r.route || "").trim() !== sector) return false;

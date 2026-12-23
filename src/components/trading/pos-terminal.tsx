@@ -15,6 +15,7 @@ import {
   printThermalSlip,
 } from "@/lib/print/thermal-page";
 import { formatReportInvNo } from "@/lib/reports/helpers";
+import { fetchRecoverySheet } from "@/lib/queries/recovery-sheet";
 import { createClient } from "@/lib/supabase/client";
 import {
   useTradingCatalog,
@@ -360,17 +361,12 @@ export function PosTerminal({
       }
 
       const supabase = createClient();
-      const { data: sheet } = await supabase.rpc("get_recovery_sheet", {
-        p_company_id: companyId,
-        p_as_of: today,
-        p_city: null,
-        p_route: null,
+      const sheet = await fetchRecoverySheet(supabase, {
+        companyId,
+        asOf: today,
       });
       const balMap = new Map<string, number>();
-      for (const row of (sheet || []) as Array<{
-        party_id: string;
-        balance: number;
-      }>) {
+      for (const row of sheet) {
         balMap.set(String(row.party_id), Number(row.balance || 0));
       }
       const merged: CustomerCreditRow[] = customers.map((c) => ({

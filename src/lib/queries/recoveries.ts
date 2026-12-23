@@ -7,6 +7,7 @@ import {
   toRange,
   type PaginationMeta,
 } from "@/lib/pagination";
+import { fetchRecoverySheet } from "@/lib/queries/recovery-sheet";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -259,17 +260,13 @@ async function fetchPartyBalances(
   const unique = [...new Set(partyIds.filter(Boolean))];
   if (!unique.length) return map;
 
-  const { data, error } = await supabase.rpc("get_recovery_sheet", {
-    p_company_id: companyId,
-    p_as_of: localDateIso(),
+  const data = await fetchRecoverySheet(supabase, {
+    companyId,
+    asOf: localDateIso(),
   });
-  if (error) throw new Error(error.message);
 
   const wanted = new Set(unique);
-  for (const row of (data || []) as Array<{
-    party_id: string;
-    balance: number | string;
-  }>) {
+  for (const row of data) {
     const id = String(row.party_id);
     if (!wanted.has(id)) continue;
     map.set(id, Number(row.balance || 0));

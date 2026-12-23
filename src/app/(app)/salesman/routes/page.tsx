@@ -1,5 +1,6 @@
 import { SectorSheetTable } from "@/components/reports/sector-sheet-table";
 import { requireCompanyContext } from "@/lib/auth";
+import { fetchRecoverySheet } from "@/lib/queries/recovery-sheet";
 import { PrintButton } from "@/components/ui/print-button";
 
 export default async function RouteSheetsPage() {
@@ -15,23 +16,12 @@ export default async function RouteSheetsPage() {
       />
     );
   }
-  const { data: sheet } = await supabase.rpc("get_recovery_sheet", {
-    p_company_id: company.id,
-    p_as_of: new Date().toISOString().slice(0, 10),
-    p_city: null,
-    p_route: null,
+  const sheet = await fetchRecoverySheet(supabase, {
+    companyId: company.id,
+    asOf: new Date().toISOString().slice(0, 10),
   });
 
-  const rows = (
-    (sheet || []) as Array<{
-      party_id: string;
-      party_code: string;
-      name_en: string;
-      city: string | null;
-      route: string | null;
-      balance: number;
-    }>
-  ).filter((r) => Number(r.balance) > 0.005);
+  const rows = sheet.filter((r) => Number(r.balance) > 0.005);
 
   return (
     <div className="animate-rise space-y-6">

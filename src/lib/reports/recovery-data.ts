@@ -1,6 +1,7 @@
 import { comparePartyArrangement } from "@/lib/parties/arrangement-order";
 import { one } from "@/lib/reports/helpers";
 import { fetchSectorLastReceived } from "@/lib/reports/sector-last-received";
+import { fetchRecoverySheet } from "@/lib/queries/recovery-sheet";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -164,12 +165,11 @@ export async function buildRecoverySheet(
       .eq("company_id", companyId)
       .eq("is_active", true)
       .order("name"),
-    supabase.rpc("get_recovery_sheet", {
-      p_company_id: companyId,
-      p_as_of: to,
-      p_city: null,
-      p_route: sectors.length === 1 ? sectors[0] : null,
-    }),
+    fetchRecoverySheet(supabase, {
+      companyId,
+      asOf: to,
+      route: sectors.length === 1 ? sectors[0] : null,
+    }).then((data) => ({ data, error: null as { message: string } | null })),
     fetchAllPages<{
       id: string;
       party_code: string | null;
