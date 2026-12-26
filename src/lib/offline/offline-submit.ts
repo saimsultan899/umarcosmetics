@@ -1286,12 +1286,70 @@ export async function migrateLegacyLocalDocNos(companyId: string): Promise<void>
   }
 }
 
+function pickNextSequentialCode(
+  codes: string[],
+  defaultFloor = 1000,
+): string {
+  let numCount = 0;
+  let maxNum = defaultFloor;
+  const prefStats = new Map<
+    string,
+    { count: number; max: number; pad: number }
+  >();
+
+  for (const raw of codes) {
+    const code = raw.trim();
+    if (!code || code.toUpperCase() === "WALKIN") continue;
+    if (/^\d+$/.test(code)) {
+      numCount += 1;
+      const n = parseInt(code, 10);
+      if (n > maxNum) maxNum = n;
+      continue;
+    }
+    const m = /^([A-Za-z-]+)(\d+)$/.exec(code);
+    if (m) {
+      const prefix = m[1];
+      const digits = m[2];
+      const n = parseInt(digits, 10);
+      const prev = prefStats.get(prefix);
+      if (!prev) {
+        prefStats.set(prefix, { count: 1, max: n, pad: digits.length });
+      } else {
+        prefStats.set(prefix, {
+          count: prev.count + 1,
+          max: Math.max(prev.max, n),
+          pad: Math.max(prev.pad, digits.length),
+        });
+      }
+    }
+  }
+
+  let bestPrefix: { prefix: string; count: number; max: number; pad: number } | null =
+    null;
+  for (const [prefix, st] of prefStats) {
+    if (
+      !bestPrefix ||
+      st.count > bestPrefix.count ||
+      (st.count === bestPrefix.count && st.max > bestPrefix.max)
+    ) {
+      bestPrefix = { prefix, ...st };
+    }
+  }
+
+  if (bestPrefix && bestPrefix.count > numCount) {
+    const next = String(bestPrefix.max + 1).padStart(bestPrefix.pad, "0");
+    return `${bestPrefix.prefix}${next}`;
+  }
+
+  return String(maxNum + 1);
+}
+
 /**
- * Allocate sequential numeric party code (e.g. 1024, 1025)
+ * Allocate sequential party code (e.g. 1024 or CUST0713)
  * matching the online distributor master pattern.
  */
 export async function allocateNextPartyCode(companyId: string): Promise<string> {
-  let maxCode = 1000;
+  const codes: string[] = [];
   const companyIds = new Set<string>([companyId]);
   try {
     const { getCachedHubContext } = await import("@/lib/offline/cache-manager");
@@ -1306,11 +1364,7 @@ export async function allocateNextPartyCode(companyId: string): Promise<string> 
       try {
         const res = await localListMaster("parties", id, 5000);
         for (const p of res.rows || []) {
-          const code = String(p.code || p.party_code || "").trim();
-          if (/^\d+$/.test(code)) {
-            const n = parseInt(code, 10);
-            if (n > maxCode) maxCode = n;
-          }
+          codes.push(String(p.code || p.party_code || ""));
         }
       } catch {
         // This company's local list is optional.
@@ -1319,48 +1373,36 @@ export async function allocateNextPartyCode(companyId: string): Promise<string> 
     try {
       const cached = await getCachedRows("parties", id);
       for (const p of cached) {
-        const code = String(p.party_code || p.code || "").trim();
-        if (/^\d+$/.test(code)) {
-          const n = parseInt(code, 10);
-          if (n > maxCode) maxCode = n;
-        }
+        codes.push(String(p.party_code || p.code || ""));
       }
     } catch {
       // IndexedDB is optional.
     }
   }
-  return String(maxCode + 1);
+  return pickNextSequentialCode(codes, 1000);
 }
 
 /**
- * Allocate sequential numeric product code (e.g. 1053, 1054)
+ * Allocate sequential product code (e.g. 1053 or PROD0970)
  * matching the online distributor inventory master pattern.
  */
 export async function allocateNextProductCode(companyId: string): Promise<string> {
-  let maxCode = 1000;
+  const codes: string[] = [];
   if (hasLocalSqlite()) {
     try {
       const res = await localListMaster("products", companyId, 5000);
       for (const p of res.rows || []) {
-        const code = String(p.code || "").trim();
-        if (/^\d+$/.test(code)) {
-          const n = parseInt(code, 10);
-          if (n > maxCode) maxCode = n;
-        }
+        codes.push(String(p.code || ""));
       }
     } catch {}
   }
   try {
     const cached = await getCachedRows("products", companyId);
     for (const p of cached) {
-      const code = String(p.code || "").trim();
-      if (/^\d+$/.test(code)) {
-        const n = parseInt(code, 10);
-        if (n > maxCode) maxCode = n;
-      }
+      codes.push(String(p.code || ""));
     }
   } catch {}
-  return String(maxCode + 1);
+  return pickNextSequentialCode(codes, 1000);
 }
 
 /**
