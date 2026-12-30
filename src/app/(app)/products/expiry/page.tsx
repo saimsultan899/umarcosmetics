@@ -29,7 +29,7 @@ export default async function ProductExpiryPage() {
     supabase
       .from("products")
       .select(
-        "id, code, name, default_warehouse_id, category_group, batch_no, expiry_date, expiry_alert_days, purchase_rate, sale_rate, opening_qty",
+        "id, code, name_en, default_warehouse_id, category_group, batch_no, expiry_date, expiry_alert_days, purchase_rate, sale_rate, opening_qty",
       )
       .eq("company_id", company.id)
       .eq("is_active", true)
@@ -85,7 +85,7 @@ export default async function ProductExpiryPage() {
   type ProdRow = {
     id: string;
     code: string;
-    name: string;
+    name_en: string;
     default_warehouse_id: string | null;
     category_group: string | null;
     batch_no: string | null;
@@ -113,7 +113,7 @@ export default async function ProductExpiryPage() {
       id: `batch-${b.id}`,
       productId: p.id,
       code: p.code,
-      name: p.name,
+      name: p.name_en,
       warehouseId: p.default_warehouse_id,
       warehouseName: p.default_warehouse_id
         ? warehouseMap.get(p.default_warehouse_id) || "—"
@@ -139,7 +139,7 @@ export default async function ProductExpiryPage() {
       id: `prod-${p.id}`,
       productId: p.id,
       code: p.code,
-      name: p.name,
+      name: p.name_en,
       warehouseId: p.default_warehouse_id,
       warehouseName: p.default_warehouse_id
         ? warehouseMap.get(p.default_warehouse_id) || "—"

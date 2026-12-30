@@ -245,6 +245,48 @@ export function ProductForm({
     }
   }
 
+  async function handleDeleteGroup(groupName: string) {
+    const trimmed = groupName.trim();
+    if (!trimmed) return;
+    setAvailableGroups((prev) =>
+      prev.filter((g) => g.toLowerCase() !== trimmed.toLowerCase()),
+    );
+    if (form.category_group.trim().toLowerCase() === trimmed.toLowerCase()) {
+      set("category_group", "");
+    }
+    try {
+      const supabase = createClient();
+      await supabase
+        .from("product_groups")
+        .delete()
+        .eq("company_id", companyId)
+        .ilike("name", trimmed);
+    } catch {
+      // Ignore network errors on cleanup
+    }
+  }
+
+  async function handleDeleteCrop(cropName: string) {
+    const trimmed = cropName.trim();
+    if (!trimmed) return;
+    setAvailableCrops((prev) =>
+      prev.filter((c) => c.toLowerCase() !== trimmed.toLowerCase()),
+    );
+    setCropTypesList((prev) =>
+      prev.filter((c) => c.toLowerCase() !== trimmed.toLowerCase()),
+    );
+    try {
+      const supabase = createClient();
+      await supabase
+        .from("product_crops")
+        .delete()
+        .eq("company_id", companyId)
+        .ilike("name", trimmed);
+    } catch {
+      // Ignore network errors on cleanup
+    }
+  }
+
   async function handleQuickAddCrop() {
     const trimmed = customCrop.trim();
     if (!trimmed || newCropAdding) return;
@@ -948,19 +990,40 @@ export function ProductForm({
               ).map((grp) => {
                 const selected =
                   form.category_group.trim().toLowerCase() === grp.toLowerCase();
+                const isCustom = !PESTICIDE_GROUPS.some(
+                  (g) => g.toLowerCase() === grp.toLowerCase(),
+                );
                 return (
-                  <button
+                  <span
                     key={grp}
-                    type="button"
-                    onClick={() => set("category_group", selected ? "" : grp)}
                     className={
                       selected
-                        ? "rounded-full bg-sky-700 px-2.5 py-1 text-xs font-medium text-white"
-                        : "rounded-full border border-sky-300 bg-white px-2.5 py-1 text-xs font-medium text-sky-900 hover:bg-sky-50"
+                        ? "inline-flex items-center gap-1 rounded-full bg-sky-700 px-2.5 py-1 text-xs font-medium text-white"
+                        : "inline-flex items-center gap-1 rounded-full border border-sky-300 bg-white px-2.5 py-1 text-xs font-medium text-sky-900 hover:bg-sky-50"
                     }
                   >
-                    {grp}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => set("category_group", selected ? "" : grp)}
+                    >
+                      {grp}
+                    </button>
+                    {isCustom ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteGroup(grp)}
+                        className={
+                          selected
+                            ? "rounded-full p-0.5 hover:bg-sky-800"
+                            : "rounded-full p-0.5 text-sky-600 hover:bg-sky-100 hover:text-rose-600"
+                        }
+                        title={`Delete custom group ${grp}`}
+                        aria-label={`Delete custom group ${grp}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                  </span>
                 );
               })}
             </div>
@@ -1106,20 +1169,37 @@ export function ProductForm({
                   const selected = cropTypesList.some(
                     (c) => c.toLowerCase() === crop.toLowerCase(),
                   );
+                  const isCustom = !COMMON_CROPS.some(
+                    (c) => c.toLowerCase() === crop.toLowerCase(),
+                  );
                   return (
-                    <button
+                    <span
                       key={crop}
-                      type="button"
-                      onClick={() => toggleCrop(crop)}
                       className={
                         selected
-                          ? "rounded-full border border-amber-700 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900"
-                          : "rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700 hover:border-amber-400"
+                          ? "inline-flex items-center gap-1 rounded-full border border-amber-700 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900"
+                          : "inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700 hover:border-amber-400"
                       }
                     >
-                      {selected ? "✓ " : ""}
-                      {crop}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleCrop(crop)}
+                      >
+                        {selected ? "✓ " : ""}
+                        {crop}
+                      </button>
+                      {isCustom ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCrop(crop)}
+                          className="rounded-full p-0.5 text-slate-500 hover:bg-amber-200/70 hover:text-rose-600"
+                          title={`Delete custom crop ${crop}`}
+                          aria-label={`Delete custom crop ${crop}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      ) : null}
+                    </span>
                   );
                 },
               )}
