@@ -87,6 +87,10 @@ export function ProductForm({
   >([]);
   const [ingSearch, setIngSearch] = useState("");
   const [newIngAdding, setNewIngAdding] = useState(false);
+  const [availableGroups, setAvailableGroups] = useState<string[]>([]);
+  const [newGroupAdding, setNewGroupAdding] = useState(false);
+  const [availableCrops, setAvailableCrops] = useState<string[]>([]);
+  const [newCropAdding, setNewCropAdding] = useState(false);
   const [cropTypesList, setCropTypesList] = useState<string[]>(
     () => initial?.crop_types ?? [],
   );
@@ -116,14 +120,39 @@ export function ProductForm({
     const supabase = createClient();
     void (async () => {
       try {
-        const { data } = await supabase
-          .from("product_ingredients")
-          .select("*")
-          .eq("company_id", companyId)
-          .eq("is_active", true)
-          .order("name");
-        if (active && data) {
-          setAvailableIngredients(data as ProductIngredient[]);
+        const [ingRes, grpRes, cropRes] = await Promise.all([
+          supabase
+            .from("product_ingredients")
+            .select("*")
+            .eq("company_id", companyId)
+            .eq("is_active", true)
+            .order("name"),
+          supabase
+            .from("product_groups")
+            .select("name")
+            .eq("company_id", companyId)
+            .eq("is_active", true)
+            .order("name"),
+          supabase
+            .from("product_crops")
+            .select("name")
+            .eq("company_id", companyId)
+            .eq("is_active", true)
+            .order("name"),
+        ]);
+        if (!active) return;
+        if (ingRes.data) {
+          setAvailableIngredients(ingRes.data as ProductIngredient[]);
+        }
+        if (grpRes.data) {
+          setAvailableGroups(
+            (grpRes.data as Array<{ name: string }>).map((g) => g.name),
+          );
+        }
+        if (cropRes.data) {
+          setAvailableCrops(
+            (cropRes.data as Array<{ name: string }>).map((c) => c.name),
+          );
         }
       } catch {
         // Offline or table not ready
@@ -182,6 +211,70 @@ export function ProductForm({
       setIngSearch("");
     } finally {
       setNewIngAdding(false);
+    }
+  }
+
+  async function handleQuickAddGroup() {
+    const trimmed = form.category_group.trim();
+    if (!trimmed || newGroupAdding) return;
+    setNewGroupAdding(true);
+    try {
+      const supabase = createClient();
+      const { error: insErr } = await supabase.from("product_groups").insert({
+        organization_id: organizationId,
+        company_id: companyId,
+        name: trimmed,
+        is_active: true,
+      });
+      if (!insErr || insErr.code === "23505") {
+        setAvailableGroups((prev) =>
+          prev.some((g) => g.toLowerCase() === trimmed.toLowerCase())
+            ? prev
+            : [...prev, trimmed].sort((a, b) => a.localeCompare(b)),
+        );
+      }
+      set("category_group", trimmed);
+    } catch {
+      setAvailableGroups((prev) =>
+        prev.some((g) => g.toLowerCase() === trimmed.toLowerCase())
+          ? prev
+          : [...prev, trimmed].sort((a, b) => a.localeCompare(b)),
+      );
+    } finally {
+      setNewGroupAdding(false);
+    }
+  }
+
+  async function handleQuickAddCrop() {
+    const trimmed = customCrop.trim();
+    if (!trimmed || newCropAdding) return;
+    setNewCropAdding(true);
+    try {
+      const supabase = createClient();
+      const { error: insErr } = await supabase.from("product_crops").insert({
+        organization_id: organizationId,
+        company_id: companyId,
+        name: trimmed,
+        is_active: true,
+      });
+      if (!insErr || insErr.code === "23505") {
+        setAvailableCrops((prev) =>
+          prev.some((c) => c.toLowerCase() === trimmed.toLowerCase())
+            ? prev
+            : [...prev, trimmed].sort((a, b) => a.localeCompare(b)),
+        );
+      }
+      if (!cropTypesList.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+        setCropTypesList((prev) => [...prev, trimmed]);
+      }
+      setCustomCrop("");
+    } catch {
+      if (!cropTypesList.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+        setCropTypesList((prev) => [...prev, trimmed]);
+      }
+      setCustomCrop("");
+    } finally {
+      setNewCropAdding(false);
     }
   }
 
@@ -564,15 +657,56 @@ export function ProductForm({
           .update({ ...pesticidePayload, ...dumpPatch })
           .eq("id", res.id);
         if (extraErr) throw extraErr;
+
+        if (pesticideEnabled) {
+          const persistTasks: PromiseLike<unknown>[] = [];
+          const customGrp = form.category_group.trim();
+          if (
+            customGrp &&
+            ![...PESTICIDE_GROUPS, ...availableGroups].some(
+              (g) => g.toLowerCase() === customGrp.toLowerCase(),
+            )
+          ) {
+            persistTasks.push(
+              supabase.from("product_groups").insert({
+                organization_id: organizationId,
+                company_id: companyId,
+                name: customGrp,
+                is_active: true,
+              }),
+            );
+          }
+          for (const crop of cropTypesList) {
+            const cTrim = crop.trim();
+            if (
+              cTrim &&
+              ![...COMMON_CROPS, ...availableCrops].some(
+                (c) => c.toLowerCase() === cTrim.toLowerCase(),
+              )
+            ) {
+              persistTasks.push(
+                supabase.from("product_crops").insert({
+                  organization_id: organizationId,
+                  company_id: companyId,
+                  name: cTrim,
+                  is_active: true,
+                }),
+              );
+            }
+          }
+          if (persistTasks.length > 0) {
+            await Promise.allSettled(persistTasks);
+          }
+        }
       }
 
       setLoading(false);
       onDone?.();
       closeDialog?.();
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setLoading(false);
-      setError(err?.message || String(err));
+      setError(err instanceof Error ? err.message : String(err));
     }
     });
   }
@@ -804,7 +938,14 @@ export function ProductForm({
           <div className="space-y-2">
             <Label>Pesticide Group (e.g. Insecticide, Weedicide, Fungicide)</Label>
             <div className="flex flex-wrap gap-1.5">
-              {PESTICIDE_GROUPS.map((grp) => {
+              {Array.from(
+                new Map(
+                  [...PESTICIDE_GROUPS, ...availableGroups].map((g) => [
+                    g.trim().toLowerCase(),
+                    g.trim(),
+                  ]),
+                ).values(),
+              ).map((grp) => {
                 const selected =
                   form.category_group.trim().toLowerCase() === grp.toLowerCase();
                 return (
@@ -823,11 +964,42 @@ export function ProductForm({
                 );
               })}
             </div>
-            <Input
-              value={form.category_group}
-              onChange={(e) => set("category_group", e.target.value)}
-              placeholder="Or type custom group..."
-            />
+            <div className="flex gap-2">
+              <Input
+                value={form.category_group}
+                onChange={(e) => set("category_group", e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    form.category_group.trim() &&
+                    ![...PESTICIDE_GROUPS, ...availableGroups].some(
+                      (g) =>
+                        g.toLowerCase() ===
+                        form.category_group.trim().toLowerCase(),
+                    )
+                  ) {
+                    e.preventDefault();
+                    void handleQuickAddGroup();
+                  }
+                }}
+                placeholder="Or type custom group..."
+              />
+              {form.category_group.trim() &&
+              ![...PESTICIDE_GROUPS, ...availableGroups].some(
+                (g) =>
+                  g.toLowerCase() === form.category_group.trim().toLowerCase(),
+              ) ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={newGroupAdding}
+                  onClick={() => void handleQuickAddGroup()}
+                >
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Add
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -923,7 +1095,13 @@ export function ProductForm({
           <div className="space-y-2">
             <Label>Crop Types</Label>
             <div className="flex flex-wrap gap-1.5">
-              {Array.from(new Set([...COMMON_CROPS, ...cropTypesList])).map(
+              {Array.from(
+                new Map(
+                  [...COMMON_CROPS, ...availableCrops, ...cropTypesList].map(
+                    (c) => [c.trim().toLowerCase(), c.trim()],
+                  ),
+                ).values(),
+              ).map(
                 (crop) => {
                   const selected = cropTypesList.some(
                     (c) => c.toLowerCase() === crop.toLowerCase(),
@@ -953,8 +1131,7 @@ export function ProductForm({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && customCrop.trim()) {
                     e.preventDefault();
-                    toggleCrop(customCrop);
-                    setCustomCrop("");
+                    void handleQuickAddCrop();
                   }
                 }}
                 placeholder="Add custom crop (e.g. Mango, Citrus)..."
@@ -963,12 +1140,11 @@ export function ProductForm({
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => {
-                    toggleCrop(customCrop);
-                    setCustomCrop("");
-                  }}
+                  loading={newCropAdding}
+                  onClick={() => void handleQuickAddCrop()}
                 >
-                  Add crop
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Add
                 </Button>
               ) : null}
             </div>

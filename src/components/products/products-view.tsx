@@ -83,13 +83,21 @@ export function ProductsView({
               offline={initialOffline}
             />
             {pesticideEnabled ? (
-              <Link
-                href="/products/ingredients"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--ink)] hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
-              >
-                <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
-                Ingredients
-              </Link>
+              <>
+                <Link
+                  href="/products/ingredients"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--ink)] hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+                >
+                  <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
+                  Ingredients
+                </Link>
+                <Link
+                  href="/products/expiry"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-white px-3 text-xs font-semibold text-[var(--ink)] hover:border-amber-600 hover:bg-amber-50 hover:text-amber-800"
+                >
+                  Product expiry
+                </Link>
+              </>
             ) : null}
             <Link
               href="/inventory/expiry"

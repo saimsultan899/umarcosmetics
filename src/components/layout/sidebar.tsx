@@ -303,6 +303,7 @@ function navForPermissions(
       children = [
         children[0],
         { label: "Ingredients", href: "/products/ingredients" },
+        { label: "Product expiry", href: "/products/expiry" },
         ...children.slice(1),
       ];
     }

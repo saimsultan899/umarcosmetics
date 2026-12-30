@@ -186,6 +186,32 @@ export function ProductsTable({
   const [batchesByProduct, setBatchesByProduct] = useState<
     Record<string, ProductBatch[]>
   >({});
+  const [savedGroups, setSavedGroups] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!pesticideEnabled || !companyId) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase
+          .from("product_groups")
+          .select("name")
+          .eq("company_id", companyId)
+          .eq("is_active", true)
+          .order("name");
+        if (!cancelled && data) {
+          setSavedGroups((data as Array<{ name: string }>).map((g) => g.name));
+        }
+      } catch {
+        // Ignore if table not yet migrated
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pesticideEnabled, companyId]);
 
   useEffect(() => {
     if (!pesticideEnabled || !companyId || !products.length) return;
@@ -393,6 +419,7 @@ export function ProductsTable({
                     ...Array.from(
                       new Set([
                         ...PESTICIDE_GROUPS,
+                        ...savedGroups,
                         ...products
                           .map((p) => (p.category_group || "").trim())
                           .filter(Boolean),
